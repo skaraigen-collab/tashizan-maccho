@@ -1,7 +1,7 @@
 /* たしざんマッチョ：引き算ザムライ方式への出題処理統一版（2026-11-20）
    出題: startFlow → countdownRun → nextQuestion → presentWithTTS
    チュートリアルは出題配列の最初の1項目として扱う。
-   BGM・SE・TTS基本関数は引き算ザムライ原本を維持。
+   BGM・SE・TTSはambient対応・BGM自動復帰版。
    HTML/CSS・セーブキー・学習仕様は足し算マッチョ版を保持。 */
 'use strict';
 const $ = id=>document.getElementById(id);
@@ -94,130 +94,79 @@ function getCell(row, col){
 }
 
 
-// 引き算ザムライ原本: BGM/SE/TTS（関数本体無変更）
-/* ===== サウンド ===== */
-
-/* ===== BGM (mp3) ===== */
-const BGM_URL = "https://otologic.jp/sounds/bgm/pre/GB-Fighting-B11-1(Stage7).mp3";
-let bgmAudio = null;
-
-function startBgm(){
-  try{
-    if(!bgmAudio){
-      bgmAudio = new Audio(BGM_URL);
-      bgmAudio.preload = "auto";
-      bgmAudio.loop = true;
-      bgmAudio.volume = 0.5; // 好みで調整
-    }
-    // すでに鳴ってたら何もしない
-    if(!bgmAudio.paused) return;
-    const p = bgmAudio.play();
-    if(p && typeof p.catch === "function") p.catch(()=>{});
-  }catch{}
-}
-
-function stopBgm(){
-  try{
-    if(!bgmAudio) return;
-    bgmAudio.pause();
-    bgmAudio.currentTime = 0;
-  }catch{}
-}
-
-// ★ 正解音（mp3）
-const CORRECT_SE_URL = "https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
-let correctSeAudio = null;
-
-function playCorrectSe(){
-  try{
-    if(!correctSeAudio){
-      correctSeAudio = new Audio(CORRECT_SE_URL);
-      correctSeAudio.preload = "auto";
-      correctSeAudio.volume = 0.9; // 好みで
-    }
-    correctSeAudio.pause();
-    correctSeAudio.currentTime = 0;
-    const p = correctSeAudio.play();
-    if(p && p.catch) p.catch(()=>{});
-  }catch{}
-}
-let audioCtx=null;
+/* ===== 音声制御 ===== */
+const BGM_URL="https://otologic.jp/sounds/bgm/pre/GB-Fighting-B11-1(Stage7).mp3";
+const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
+let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
+const activeBeeps=new Set();
+function audioSessionSetup(){try{if(navigator.audioSession&&navigator.audioSession.type!=='ambient')navigator.audioSession.type='ambient';}catch(_){}}
 function ensureAudio(){
-  if(!audioCtx){
-    const AC=window.AudioContext||window.webkitAudioContext;
-    try{ audioCtx=new AC() }catch{}
-  }
-  if(audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+ if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;try{if(AC)audioCtx=new AC();}catch(_){}}
+ if(audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed')audioCtx.resume().catch(()=>{});
 }
-function playBeep(f=440,d=200,type='sine',g=0.06,delayMs=0){
-  ensureAudio(); if(!audioCtx) return;
-  const c=audioCtx, t0=c.currentTime+(delayMs||0)/1000;
-  const o=c.createOscillator(), ga=c.createGain();
-  o.type = type; o.frequency.value=f; ga.gain.value=g;
-  o.connect(ga).connect(c.destination);
-  o.start(t0); o.stop(t0+d/1000);
+function canPlayBgm(){return bgmWanted&&!document.hidden&&(state.starting||state.inGame||location.hash==='#quiz');}
+function prepareMedia(){
+ if(!bgmAudio){bgmAudio=new Audio(BGM_URL);bgmAudio.preload='auto';bgmAudio.loop=true;bgmAudio.volume=.5;bgmAudio.addEventListener('pause',()=>{if(canPlayBgm()&&!speechActive)scheduleBgmRecovery();});}
+ if(!correctSeAudio){correctSeAudio=new Audio(CORRECT_SE_URL);correctSeAudio.preload='auto';correctSeAudio.volume=.9;correctSeAudio.addEventListener('ended',scheduleBgmRecovery);}
 }
-function soundCorrect(){
-  playCorrectSe();
+function resumeBgm(){
+ if(!canPlayBgm()||speechActive||!bgmAudio||!bgmAudio.paused||bgmPending)return;
+ try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.catch(()=>{}).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
 }
-function soundWrong(){
-  playBeep(180,250,'square',0.06);
-  playBeep(140,300,'square',0.06,300);
+function scheduleBgmRecovery(){
+ clearTimeout(bgmRetry);if(!canPlayBgm())return;
+ bgmRetry=setTimeout(()=>{if(!speechActive){ensureAudio();resumeBgm();}},80);
 }
-
-/* ===== TTS ===== */
+function startBgm(){audioSessionSetup();prepareMedia();bgmWanted=true;resumeBgm();}
+function stopBgm(){bgmWanted=false;clearTimeout(bgmRetry);if(bgmAudio){try{bgmAudio.pause();bgmAudio.currentTime=0;}catch(_){}}}
+function playCorrectSe(){try{audioSessionSetup();prepareMedia();correctSeAudio.pause();correctSeAudio.currentTime=0;const p=correctSeAudio.play();if(p&&p.catch)p.catch(()=>{});}catch(_){}}
+function playBeep(f=440,d=200,type='sine',g=.06,delayMs=0){
+ ensureAudio();if(!audioCtx)return;
+ try{const c=audioCtx,t0=c.currentTime+(delayMs||0)/1000,o=c.createOscillator(),ga=c.createGain();o.type=type;o.frequency.value=f;ga.gain.value=g;o.connect(ga).connect(c.destination);activeBeeps.add(o);o.onended=()=>{activeBeeps.delete(o);try{o.disconnect();ga.disconnect();}catch(_){}};o.start(t0);o.stop(t0+d/1000);}catch(_){}
+}
+function stopBeeps(){for(const o of activeBeeps){try{o.stop();}catch(_){}}activeBeeps.clear();}
+function soundCorrect(){playCorrectSe();}
+function soundWrong(){playBeep(180,250,'square',.06);playBeep(140,300,'square',.06,300);}
 function pickJapaneseVoice(){
-  const vs = speechSynthesis.getVoices()||[];
-  const pref=[/Kyoko/i,/Haruka/i,/Google.*日本語/i,/Microsoft.*Haruka/i,/Female/i,/女性/];
-  for(const rx of pref){
-    const v=vs.find(v=>rx.test(v.name||'')||rx.test(v.lang||''));
-    if(v) return v;
-  }
-  const jp=vs.find(v=>/ja|日本語/i.test(v.lang||v.name));
-  return jp || vs[0] || null;
+ const jp=(speechSynthesis.getVoices()||[]).filter(v=>/^ja(?:-|$)/i.test(v.lang||''));
+ for(const rx of [/Kyoko/i,/Haruka/i,/Google.*日本語/i,/Microsoft.*Haruka/i,/Female/i,/女性/]){const v=jp.find(v=>rx.test(v.name||''));if(v)return v;}
+ return jp[0]||null;
 }
-async function prepareVoices(){
-  if(state.jpVoice) return;
-  let v = pickJapaneseVoice();
-  if(!v){
-    await new Promise(res=>{
-      const h=()=>{ speechSynthesis.removeEventListener('voiceschanged',h); res(); };
-      speechSynthesis.addEventListener('voiceschanged',h);
-    });
-    v = pickJapaneseVoice();
-  }
-  state.jpVoice = v || null;
+function prepareVoices(){
+ if(!window.speechSynthesis)return Promise.resolve(null);
+ if(state.jpVoice)return Promise.resolve(state.jpVoice);
+ const voice=pickJapaneseVoice();if(voice){state.jpVoice=voice;return Promise.resolve(voice);}
+ if(voicePreparation)return voicePreparation;
+ voicePreparation=new Promise(resolve=>{let timer;const finish=()=>{clearTimeout(timer);speechSynthesis.removeEventListener('voiceschanged',finish);state.jpVoice=pickJapaneseVoice();resolve(state.jpVoice);};speechSynthesis.addEventListener('voiceschanged',finish);timer=setTimeout(finish,500);}).finally(()=>{voicePreparation=null;});
+ return voicePreparation;
 }
-async function speakJa(text, rate=1.1){
-  try{
-    await prepareVoices();
-    const u=new SpeechSynthesisUtterance(text);
-    if(state.jpVoice){
-      u.voice=state.jpVoice;
-      u.lang=state.jpVoice.lang||'ja-JP';
-    }else{
-      u.lang='ja-JP';
-    }
-    u.rate = rate;
-    u.pitch=1.0;
-    return await new Promise(r=>{
-      u.onend=r;
-      u.onerror=r;
-      speechSynthesis.speak(u);
-      setTimeout(r, 4000);
-    });
-  }catch{}
+function cancelSpeech(recover=true){
+ speechGeneration++;if(speechActive)speechActive.finish(false);
+ try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(_){}
+ if(recover)scheduleBgmRecovery();
 }
-function warmupTTSOnce(){
-  if(state.ttsWarmed) return;
-  state.ttsWarmed = true;
-  try{
-    const u = new SpeechSynthesisUtterance(' ');
-    u.lang = 'ja-JP';
-    speechSynthesis.speak(u);
-    speechSynthesis.cancel();
-  }catch{}
+async function speakJa(text,rate=1.1){
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return;
+ audioSessionSetup();
+ if(speechActive)cancelSpeech(false);
+ const gen=++speechGeneration;const voice=await prepareVoices();
+ if(gen!==speechGeneration||document.hidden)return;
+ return new Promise(resolve=>{
+  let timer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
+  const finish=(recover=true)=>{if(settled)return;settled=true;clearTimeout(timer);u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve();};
+  speechActive={utterance:u,finish};u.onend=()=>finish();u.onerror=()=>finish();
+  timer=setTimeout(()=>{if(speechActive?.utterance===u)cancelSpeech();else finish(false);},Math.max(4000,text.length*300));
+  try{speechSynthesis.speak(u);}catch(_){finish();}
+ });
 }
+function warmupTTSOnce(){audioSessionSetup();ensureAudio();prepareMedia();prepareVoices().catch(()=>{});}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
+document.addEventListener('pointerdown',()=>{if(canPlayBgm()){ensureAudio();resumeBgm();}},{passive:true});
+if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{if(navigator.audioSession.state!=='interrupted'&&canPlayBgm()&&!speechActive)scheduleBgmRecovery();});
+
+
+
+audioSessionSetup();
 
 // 引き算ザムライ原本: countdownRun（まったく変更なし）
 /* カウントダウン */
@@ -350,7 +299,7 @@ state.retryPhase = null;
   if(kind==='challenge' && btnStart) btnStart.setAttribute('disabled','');
 
   try{
-    try{ speechSynthesis.cancel(); }catch{}
+    cancelSpeech(false);
  stopBgm();   state.inGame=false;
     startBgm();
     if(syncAccount&&!await syncNow(false)){
@@ -610,7 +559,7 @@ async function syncNow(renderNow=true){const a=syncAccount;if(!a)return syncRead
 function syncCanStart(){if(!syncReady||syncAction||syncAccount?.loading||syncAccount?.conflict){alert('メニューの「ログイン・同期」で接続状況を確認してください。');return false;}return true;}
 function syncAbortQuiz(){
  if(state.inGame||state.starting||location.hash==='#quiz'){
-   quizEpoch++;try{speechSynthesis.cancel();}catch(_){}goHome();state.current=null;
+   quizEpoch++;cancelSpeech(false);goHome();state.current=null;
  }else{session=null;discardScheduledSave();cancelVoice();pause();}
 }
 async function syncAuthState(user){
@@ -721,8 +670,9 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     clearScheduledStepVoice();
     stepVoiceTimer=setTimeout(()=>{stepVoiceTimer=null;sayStep()},200);
   }
-  // 引き算ザムライの問題切替トークン。ここでは音声を強制停止しない。
+  // 問題切替時に古い読み上げを解除する。
   function cancelVoice(){
+    cancelSpeech();
     clearScheduledStepVoice();
     state.ttsToken++;
     document.querySelectorAll('.mc-term.flash').forEach(el=>el.classList.remove('flash'));
@@ -865,7 +815,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
 
 /* チュートリアルを「最初の出題項目」として同じ問題配列に挿入。 */
 function startQuizChallenge(){
-  try{speechSynthesis.cancel();}catch{} // 引き算ザムライ原本の開始処理
+  cancelSpeech(); // 引き算ザムライ原本の開始処理
   sync();
   const tutorial=tutorialNeeded();
   const items=session.plan[session.setIdx].items;
@@ -977,7 +927,7 @@ function judgeIfReady(isCorrect){
   save();
   if(isCorrect){
     soundCorrect();
-    try{speechSynthesis.cancel();}catch{} // 引き算ザムライの正解確定処理
+    cancelSpeech(); // 引き算ザムライの正解確定処理
     state.ttsToken++;
     clearScheduledStepVoice();
     const token=transitionToken;
@@ -1427,7 +1377,7 @@ function judgeIfReady(isCorrect){
   },{passive:true});
 });
 function stopQuiz(){
-  try{speechSynthesis.cancel();}catch{}
+  cancelSpeech();
   state.inGame=false;state.starting=false;
   goHome();
 }
