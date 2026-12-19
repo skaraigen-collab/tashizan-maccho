@@ -7,12 +7,12 @@
 const $ = id=>document.getElementById(id);
 // 足し算マッチョから移植: HERO_IMAGES
   const HERO_IMAGES = {
-    1: 'https://i.postimg.cc/mkwdYN24/05A52261-2015-4CF4-B254-33AEB48B370F.png',
-    2: 'https://i.postimg.cc/nVYwfZYf/32AFD377-F897-474B-B648-36A19DB4DBC6.png',
-    3: 'https://i.postimg.cc/15vC4Hjv/ECC45599-BB18-4DB5-8D76-6B54564965B8.png',
-    4: 'https://i.postimg.cc/LXFvG0nG/FB367102-ECAA-4E0D-A961-864D2B06CC35.png',
-    5: 'https://i.postimg.cc/TwcjF280/A04C2F86-7030-4157-BCF8-CEB08445100D.png',
-    6: 'https://i.postimg.cc/qqbsBmvX/E7E4D95B-17B3-4B5B-B3BE-F79C1C8A1250.png',
+    1: './assets/hero-lv1.webp',
+    2: './assets/hero-lv2.webp',
+    3: './assets/hero-lv3.webp',
+    4: './assets/hero-lv4.webp',
+    5: './assets/hero-lv5.webp',
+    6: './assets/hero-lv6.webp',
   };
 
 // 引き算ザムライ原本: 元のstate、sleep
@@ -453,6 +453,8 @@ function render(){
       '<li>まだありません</li>';
   }
   function showPerformance(avg){
+    const clearHero=document.querySelector('.clear-hero');
+    if(clearHero)clearHero.src=HERO_IMAGES[Math.min(progress.level,6)];
     $('avg-time').textContent=avg.toFixed(2);
     let s=avg<=2.7?3:avg<=3.3?2:avg<=3.8?1:0;
     $('star-line').textContent='★'.repeat(s)+'☆'.repeat(3-s);
@@ -1069,9 +1071,12 @@ function judgeIfReady(isCorrect){
     const hero=document.querySelector('.hero-img');
     if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
     $('home-lv').textContent=progress.level===7?'MAX':String(progress.level);
-    $('home-next').innerHTML=progress.level===7?'あんざん編':`LEVEL ${progress.level}-${progress.sub}<br>まいにち 7もん × 10`;
+    $('home-lv').classList.toggle('is-max',progress.level===7);
+    $('home-next').textContent=progress.level===7?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`;
+    const daily=$('home-daily');if(daily)daily.hidden=progress.level===7;
     const count=progress.day.sets.length;
     $('home-count').textContent=progress.day.completed?'きょうは クリア！':`${Math.min(count+1,10)}かいめ`;
+    $('home-count').classList.toggle('is-complete',progress.day.completed);
   }
 
 // 足し算の問題表示とチュートリアルDOM

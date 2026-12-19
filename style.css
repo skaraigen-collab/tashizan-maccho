@@ -452,3 +452,161 @@ body.is-home .main-area{margin-top:clamp(12px,4vh,34px)}
   .card-next{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){.hero-img{animation:none}}
+
+/* Champion arena — dark metal, gold, and familiar high-contrast learning panels */
+:root{
+  --macho-navy:#0b1423;--macho-gold:#f9bd58;--macho-blue:#a36219;
+  --macho-border:#d4bb91;--bg:#101722;--ink:#15202e;
+  --accent-red:#ec8c19;--accent-red-dark:#753e0a;--overlay-bg:rgba(1,5,12,.82);
+}
+html{background:#070d17}
+body{background:#101722}
+body.is-home{
+  --home-h:max(100dvh,480px);
+  height:var(--home-h);min-height:var(--home-h);
+  background-color:#070d17;
+  background-image:url('./assets/arena-champion.webp');
+  background-size:100% 100%;background-position:center top;
+  background-repeat:no-repeat;
+}
+body.is-home .top-ui{
+  height:calc(var(--home-h)*.14);padding:8px 0 0;align-items:center;
+}
+body.is-home .logo-wrap{height:100%;width:100%;padding:0 39px 0 10px;transform:none}
+body.is-home .app-logo{
+  display:block;width:100%;height:100%;max-width:450px;max-height:100%;
+  object-fit:contain;filter:drop-shadow(0 3px 3px #000);
+}
+.hamburger-btn{
+  top:max(9px,env(safe-area-inset-top));right:8px;
+  width:40px;height:39px;border:1.5px solid #f1b752;border-radius:8px;
+  background:linear-gradient(145deg,#2d3540,#0d1320);box-shadow:0 2px 8px #0009;
+}
+.hamburger-btn span{background:#fff2d3}
+body.is-home #home-shell{
+  height:calc(var(--home-h)*.86);min-height:0;width:100%;max-width:520px;
+  margin:0 auto;padding:0 8px;
+}
+body.is-home .main-area{height:100%;margin:0}
+body.is-home .hero-card-row,
+body.is-home .hero-card-row.hero-unavailable{
+  display:block;position:relative;height:100%;margin:0;
+}
+body.is-home .hero-wrap{
+  position:absolute;top:0;left:0;right:0;height:calc(var(--home-h)*.46);
+  display:flex;align-items:flex-end;justify-content:center;transform:none;
+}
+body.is-home .hero-unavailable .hero-wrap{visibility:hidden}
+body.is-home .hero-img{
+  display:block;position:relative;width:auto;height:100%;max-width:99%;max-height:100%;
+  object-fit:contain;object-position:50% 100%;
+  filter:drop-shadow(0 3px 4px #000b);
+  transform-origin:50% 100%;animation:championIdle 3s ease-in-out infinite;
+}
+@keyframes championIdle{0%,100%{transform:scale(1)}50%{transform:scale(1.012,1.006)}}
+body.is-home .mission-card{
+  position:absolute;top:calc(var(--home-h)*.53);left:0;right:0;
+  height:calc(var(--home-h)*.151);min-height:72px;overflow:visible;
+  border:none;border-radius:0;display:grid;grid-template-columns:36% 64%;
+  align-items:stretch;padding:4px 9px;
+  background:linear-gradient(135deg,#503917 0%,#fadd88 16%,#9b611a 32%,#f7d28b 54%,#724a1b 70%,#ffdd92 89%,#7b4f19);
+  color:#fff;isolation:isolate;
+  clip-path:polygon(5% 12%,18% 12%,25% 0,95% 0,100% 17%,100% 77%,95% 100%,5% 100%,0 77%,0 36%);
+}
+body.is-home .mission-card:before{
+  content:"";position:absolute;inset:3px;z-index:-1;
+  background:linear-gradient(150deg,#26303e 0,#111722 39%,#080d17 66%,#1b2e44);
+  clip-path:polygon(5% 12%,18% 12%,25% 0,95% 0,100% 17%,100% 77%,95% 100%,5% 100%,0 77%,0 36%);
+}
+body.is-home .card-lv{
+  justify-content:center;align-items:baseline;align-self:center;gap:3px;
+  padding:0 5px 0 2px;color:#fff;font-style:italic;min-width:0;
+  text-shadow:0 2px 3px #000;
+}
+body.is-home .lv-label{font-size:clamp(18px,6vw,32px);font-weight:900;letter-spacing:-.05em}
+body.is-home .lv-num{font-size:clamp(32px,8.3dvh,74px);line-height:1.03;font-weight:900;color:#fff;letter-spacing:-.08em}
+body.is-home .card-details{
+  min-width:0;display:flex;flex-direction:column;justify-content:center;
+  border-left:2px solid #c59747;transform:skewX(-15deg);
+  margin:5px 7px 5px 0;text-align:center;
+}
+body.is-home .card-details>div{transform:skewX(15deg);padding:1px 4px}
+body.is-home .card-next{
+  font-size:clamp(15px,2.85dvh,26px);font-weight:900;font-style:italic;
+  color:#fff2d9;line-height:1.15;text-align:center;letter-spacing:0;
+}
+body.is-home .card-count{
+  width:100%;font-size:clamp(17px,3.95dvh,34px);line-height:1.18;
+  color:#fff;font-weight:900;letter-spacing:0;margin:1px 0;
+  border-block:1px solid #b18a48aa;text-shadow:0 2px 2px #000;
+}
+body.is-home .card-daily{
+  font-size:clamp(11px,2.12dvh,18px);font-weight:800;line-height:1.1;
+  color:#fff0ce;white-space:nowrap;
+}
+body.is-home .card-daily[hidden]{display:none}
+body.is-home #btn-start{
+  position:absolute;top:calc(var(--home-h)*.698);left:0;right:0;
+  width:100%;height:calc(var(--home-h)*.142);
+  margin:0;display:flex;align-items:center;justify-content:center;
+  background:transparent url('./assets/start-champion.webp') center/100% 100% no-repeat;
+  border:none;border-radius:0;box-shadow:none;filter:drop-shadow(0 5px 5px #0009);
+  color:#1e1004;text-shadow:0 1px 1px #ffe29c;letter-spacing:.025em;
+}
+body.is-home #btn-start .start-text{font:italic 1000 clamp(32px,6.8dvh,66px)/1 system-ui,sans-serif;transform:scaleX(1.02);letter-spacing:.01em}
+body.is-home #btn-start:active{transform:translateY(2px) scale(.985);filter:brightness(.93)}
+body.is-home #btn-start:focus-visible{outline:3px solid #fff;outline-offset:1px}
+body.is-home #btn-start:disabled{opacity:.6;cursor:default}
+@media(min-aspect-ratio:3/4){
+  body.is-home{background-size:auto 100%}
+  body.is-home #home-shell{max-width:min(520px,calc(var(--home-h)*.55))}
+  body.is-home .logo-wrap{max-width:calc(var(--home-h)*.65)}
+}
+@media (max-height:540px){
+  body.is-home .card-count{font-size:20px}
+  body.is-home .card-next{font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){body.is-home .hero-img{animation:none}}
+
+/* Match the home screen without compromising readability of calculations. */
+#calc-shell{background:linear-gradient(155deg,#0b1322,#212d40 55%,#101725)}
+.card{border:1.5px solid #d0b782;border-top:4px solid #e6b45a;box-shadow:0 7px 18px #0005}
+.page-title{color:#8a4b0c}
+.overlay-menu{background:#03060ccc}
+.overlay-inner{margin-top:56px;background:#111a28;border:1.5px solid #b48435;border-top:3px solid #ffcd74;box-shadow:0 12px 30px #0009}
+.overlay-item{color:#fff4da}
+.overlay-item+.overlay-item{border-color:#78613f}
+.btn{border-color:#273143;color:#172331;background:#fff;box-shadow:0 2px 0 #d4c1a4}
+#page-quiz .quiz-meta{color:#775327}
+#page-quiz .countdown{color:#ad6820}
+#page-quiz .mc-term.mc-input.active{border-color:#bc790d;background:#fff1cf}
+#page-quiz .mini-pad .mini{border-color:#283243;background:linear-gradient(#fff,#fffbf4);box-shadow:0 3px 0 #cabb9e}
+.log-table th{background:#fbf0d9;color:#4a371d}
+.log-table th,.log-table td{border-color:#eadcc7}
+.mc-guide{background:#fffbf1;border-color:#e9d9b7}
+.mc-guide h3,.mc-level-guide dt{color:#91601b}
+.mc-settings select{background:#fffcf5;border-color:#5f4e35;color:#172331}
+.start-btn-sub,.clear-start-btn{
+  color:#241205;background:linear-gradient(180deg,#ffe89a,#f4ad26 43%,#dd6e08);
+  border:2px solid #9b6019;box-shadow:0 4px 0 #513410;text-shadow:0 1px 0 #ffdc88;
+  font-weight:900;
+}
+.start-btn-sub .start-icon{display:none}
+.clear-card,#macho-day-overlay .mc-day-card{
+  background:linear-gradient(150deg,#243048,#101722);border:2px solid #d4aa57;
+  border-top:4px solid #ffda86;color:#fff;box-shadow:0 14px 40px #000b;
+}
+.clear-card{padding-top:24px}
+.clear-hero{
+  position:static;display:block;margin:0 auto 3px;transform:none;
+  height:clamp(100px,22dvh,190px);max-width:90%;object-fit:contain;
+}
+.clear-time,.clear-round,#macho-day-overlay .mc-day-sub{color:#fff2dc}
+.clear-title,#macho-day-overlay .mc-day-main{color:#ffcb68;text-shadow:0 1px 1px #000}
+#macho-day-overlay .mc-day-home{background:#f6b544;color:#221406;border-color:#9b6019;box-shadow:0 3px 0 #593a13}
+.macho-tutorial-overlay{background:linear-gradient(155deg,#101828,#273348)}
+.macho-tutorial-shell{border-color:#d4aa57;box-shadow:0 8px 20px #0005}
+.macho-tutorial-heading,.macho-tutorial-intro .intro-kicker{color:#91601b}
+.macho-tutorial-actions button.next{background:#f6b544;color:#241406;box-shadow:0 3px 0 #5f431e}
+body.is-home .lv-num.is-max{font-size:clamp(22px,4.7dvh,41px);letter-spacing:-.085em}
+body.is-home .card-count.is-complete{font-size:clamp(13px,2.4dvh,22px)}

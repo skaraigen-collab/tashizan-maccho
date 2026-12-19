@@ -13,14 +13,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>たしざんマッチョ</title>
   <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
-  <link rel="stylesheet" href="./style.css?v=2">
-  <script src="./script.js?v=3" defer></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script src="./script.js?v=4" defer></script>
 </head>
 <body>
 <header class="top-ui">
   <div class="logo-wrap">
-    <!-- 画像URLは、たしざんマッチョのロゴを公開したら差し替え -->
-    <img src="./assets/machcho-logo.webp" alt="たしざんマッチョ" class="app-logo">
+    
+    <img src="./assets/logo-champion.webp" alt="たしざんマッチョ" class="app-logo">
   </div>
   <button type="button" class="hamburger-btn" aria-label="メニュー">
     <span></span><span></span><span></span>
@@ -38,31 +38,31 @@
   </div>
 </nav>
 
-<!-- HOME：元デザインを維持。本棚のみ削除 -->
+<!-- HOME：チャンピオンアリーナ -->
 <div id="home-shell" class="app-shell">
   <main class="main-area">
     <div class="hero-card-row">
       <div class="hero-wrap">
-        <!-- 画像URLは、たしざんマッチョのキャラクターを公開したら差し替え -->
+        
         <img
-          src="https://i.postimg.cc/mkwdYN24/05A52261-2015-4CF4-B254-33AEB48B370F.png"
+          src="./assets/hero-lv1.webp"
           alt="たしざんマッチョ"
           class="hero-img" onload="this.closest('.hero-card-row').classList.remove('hero-unavailable')" onerror="this.closest('.hero-card-row').classList.add('hero-unavailable')">
       </div>
       <section class="mission-card">
-        <div class="card-header">
-          <div class="card-lv">
-            <span class="lv-label">Lv.</span>
-            <span class="lv-num" id="home-lv">1</span>
-          </div>
-          <div class="card-next" id="home-next">LEVEL 1-A<br>まいにち 7もん × 10</div>
+        <div class="card-lv">
+          <span class="lv-label">Lv.</span>
+          <span class="lv-num" id="home-lv">1</span>
         </div>
-        <div class="card-count" id="home-count">1かいめ</div>
-        <button type="button" class="start-btn" id="btn-start">
-          <span class="start-icon">★</span>
-          <span class="start-text">START</span>
-        </button>
+        <div class="card-details">
+          <div class="card-next" id="home-next">LEVEL 1-A</div>
+          <div class="card-count" id="home-count">1かいめ</div>
+          <div class="card-daily" id="home-daily">まいにち 7もん × 10</div>
+        </div>
       </section>
+      <button type="button" class="start-btn" id="btn-start">
+        <span class="start-text">START</span>
+      </button>
     </div>
   </main>
 </div>
@@ -196,7 +196,7 @@
 <div class="clear-overlay" id="clearOverlay">
   <div class="clear-card">
     <img
-      src="https://i.postimg.cc/Pp9zDmw8/0953DF1B-1213-4371-870B-AA47F578E2BB.png"
+      src="./assets/hero-lv1.webp"
       alt="クリアしたマッチョ"
       class="clear-hero">
     <div class="clear-stars">
