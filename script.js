@@ -99,26 +99,50 @@ const BGM_URL="https://otologic.jp/sounds/bgm/pre/GB-Fighting-B11-1(Stage7).mp3"
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
 let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
-function audioSessionSetup(){try{if(navigator.audioSession&&navigator.audioSession.type!=='ambient')navigator.audioSession.type='ambient';}catch(_){}}
+const audioOptions=new URLSearchParams(location.search||'');
+const audioType=audioOptions.get('audio')==='transient'?'transient':'ambient';
+const audioDebug=audioOptions.get('audio-debug')==='1';
+const audioLog=[];
+function audioTrace(event,extra=''){
+ if(!audioDebug)return;
+ const a=navigator.audioSession,m=bgmAudio;
+ audioLog.push(Date.now()+' '+event+' session='+(a?a.type+'/'+a.state:'unsupported')+' bgm='+(m?'paused='+m.paused+' time='+Number(m.currentTime||0).toFixed(2):'none')+' ctx='+(audioCtx?.state||'none')+' tts='+!!speechActive+' '+extra);
+ if(audioLog.length>180)audioLog.shift();
+ const pre=document.getElementById('audio-debug-log');if(pre)pre.textContent=audioLog.slice(-12).join('\n');
+}
+function audioSessionSetup(force=false){
+ try{const a=navigator.audioSession;if(a&&(force||a.type!==audioType))a.type=audioType;}catch(_){}
+}
+function audioInterrupted(){return navigator.audioSession?.state==='interrupted';}
+function installAudioDebug(){
+ if(!audioDebug)return;
+ const box=document.createElement('aside');
+ box.style.cssText='position:fixed;bottom:0;right:0;z-index:2147483647;width:min(100%,480px);padding:6px;background:#101820;color:white;font:11px monospace;max-height:35vh;overflow:auto';
+ const btn=document.createElement('button');btn.textContent='音声ログをコピー';
+ btn.onclick=async()=>{const report=audioLog.join('\n');try{await navigator.clipboard.writeText(report);btn.textContent='コピー済み';}catch(_){prompt('音声ログをコピー',report);}};
+ const pre=document.createElement('pre');pre.id='audio-debug-log';pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;pointer-events:none';
+ box.appendChild(btn);box.appendChild(pre);document.body.appendChild(box);audioTrace('debug ready');
+}
 function ensureAudio(){
- if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;try{if(AC)audioCtx=new AC();}catch(_){}}
- if(audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed')audioCtx.resume().catch(()=>{});
+ if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;try{if(AC){audioCtx=new AC();audioCtx.addEventListener?.('statechange',()=>audioTrace('context statechange'));}}catch(_){}}
+ if(audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed'&&!audioInterrupted())audioCtx.resume().catch(()=>{});
 }
 function canPlayBgm(){return bgmWanted&&!document.hidden&&(state.starting||state.inGame||location.hash==='#quiz');}
 function prepareMedia(){
- if(!bgmAudio){bgmAudio=new Audio(BGM_URL);bgmAudio.preload='auto';bgmAudio.loop=true;bgmAudio.volume=.5;bgmAudio.addEventListener('pause',()=>{if(canPlayBgm()&&!speechActive)scheduleBgmRecovery();});}
+ if(!bgmAudio){bgmAudio=new Audio(BGM_URL);bgmAudio.preload='auto';bgmAudio.loop=true;bgmAudio.volume=.5;bgmAudio.addEventListener('pause',()=>{audioTrace('BGM pause');if(canPlayBgm())scheduleBgmRecovery();});for(const ev of ['playing','waiting','stalled','ended','error'])bgmAudio.addEventListener(ev,()=>audioTrace('BGM '+ev));}
  if(!correctSeAudio){correctSeAudio=new Audio(CORRECT_SE_URL);correctSeAudio.preload='auto';correctSeAudio.volume=.9;correctSeAudio.addEventListener('ended',scheduleBgmRecovery);}
 }
 function resumeBgm(){
- if(!canPlayBgm()||speechActive||!bgmAudio||!bgmAudio.paused||bgmPending)return;
- try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.catch(()=>{}).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
+ if(!canPlayBgm()||audioInterrupted()||!bgmAudio||!bgmAudio.paused||bgmPending)return;
+ audioSessionSetup();audioTrace('BGM play request');
+ try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.then(()=>audioTrace('BGM play resolved'),e=>audioTrace('BGM play rejected',e?.name||'')).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
 }
 function scheduleBgmRecovery(){
  clearTimeout(bgmRetry);if(!canPlayBgm())return;
- bgmRetry=setTimeout(()=>{if(!speechActive){ensureAudio();resumeBgm();}},80);
+ bgmRetry=setTimeout(()=>{if(audioInterrupted())return;audioSessionSetup();resumeBgm();},100);
 }
-function startBgm(){audioSessionSetup();prepareMedia();bgmWanted=true;resumeBgm();}
-function stopBgm(){bgmWanted=false;clearTimeout(bgmRetry);if(bgmAudio){try{bgmAudio.pause();bgmAudio.currentTime=0;}catch(_){}}}
+function startBgm(){audioSessionSetup(true);prepareMedia();bgmWanted=true;audioTrace('START');resumeBgm();}
+function stopBgm(){audioTrace('intentional stop');bgmWanted=false;clearTimeout(bgmRetry);if(bgmAudio){try{bgmAudio.pause();bgmAudio.currentTime=0;}catch(_){}}}
 function playCorrectSe(){try{audioSessionSetup();prepareMedia();correctSeAudio.pause();correctSeAudio.currentTime=0;const p=correctSeAudio.play();if(p&&p.catch)p.catch(()=>{});}catch(_){}}
 function playBeep(f=440,d=200,type='sine',g=.06,delayMs=0){
  ensureAudio();if(!audioCtx)return;
@@ -147,26 +171,28 @@ function cancelSpeech(recover=true){
 }
 async function speakJa(text,rate=1.1){
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return;
- audioSessionSetup();
  if(speechActive)cancelSpeech(false);
  const gen=++speechGeneration;const voice=await prepareVoices();
  if(gen!==speechGeneration||document.hidden)return;
  return new Promise(resolve=>{
   let timer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
-  const finish=(recover=true)=>{if(settled)return;settled=true;clearTimeout(timer);u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve();};
-  speechActive={utterance:u,finish};u.onend=()=>finish();u.onerror=()=>finish();
+  const finish=(recover=true)=>{if(settled)return;settled=true;clearTimeout(timer);u.onstart=null;u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve();};
+  speechActive={utterance:u,finish};
+  u.onstart=()=>{audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
+  u.onend=()=>{audioTrace('TTS end');finish();};u.onerror=e=>{audioTrace('TTS error',e?.error||'');finish();};
   timer=setTimeout(()=>{if(speechActive?.utterance===u)cancelSpeech();else finish(false);},Math.max(4000,text.length*300));
-  try{speechSynthesis.speak(u);}catch(_){finish();}
+  try{audioSessionSetup(true);audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish();}
  });
 }
-function warmupTTSOnce(){audioSessionSetup();ensureAudio();prepareMedia();prepareVoices().catch(()=>{});}
+function warmupTTSOnce(){audioSessionSetup(true);prepareVoices().catch(()=>{});}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
-document.addEventListener('pointerdown',()=>{if(canPlayBgm()){ensureAudio();resumeBgm();}},{passive:true});
-if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{if(navigator.audioSession.state!=='interrupted'&&canPlayBgm()&&!speechActive)scheduleBgmRecovery();});
+document.addEventListener('pointerdown',()=>{if(canPlayBgm()){audioSessionSetup();resumeBgm();}},{passive:true});
+if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{audioTrace('session statechange');if(navigator.audioSession.state!=='interrupted'&&canPlayBgm())scheduleBgmRecovery();});
 
 
 
-audioSessionSetup();
+audioSessionSetup(true);
+installAudioDebug();
 
 // 引き算ザムライ原本: countdownRun（まったく変更なし）
 /* カウントダウン */
@@ -302,6 +328,7 @@ state.retryPhase = null;
     cancelSpeech(false);
  stopBgm();   state.inGame=false;
     startBgm();
+    ensureAudio(); // STARTの操作中、BGMの開始後に効果音を準備する
     if(syncAccount&&!await syncNow(false)){
       stopBgm();navigate('#sync');alert('同期状況を確認してください。');return;
     }
