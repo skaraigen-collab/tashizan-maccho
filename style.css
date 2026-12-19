@@ -704,3 +704,6 @@ body.is-home .card-count.is-complete{font-size:clamp(13px,2.4dvh,22px)}
   #clearOverlay .clear-card,#macho-day-overlay .mc-day-card{width:min(520px,calc(var(--victory-h)*.515))}
 }
 @media(prefers-reduced-motion:reduce){#clearOverlay .clear-star.filled{animation:none}}
+/* Keep the existing menu usable above the full-screen set-clear result. */
+body:not(.is-home) .top-ui{z-index:980;pointer-events:none}
+body:not(.is-home) .top-ui .hamburger-btn{pointer-events:auto}
