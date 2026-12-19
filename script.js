@@ -95,7 +95,44 @@ function getCell(row, col){
 
 
 /* ===== 音声制御 ===== */
-const BGM_URL="https://otologic.jp/sounds/bgm/pre/tikara%20ga%20minagiru.mp3";
+// Electric Highway (チョコミント / OpenTracks). Packaged as game-only data.
+const BGM_FALLBACK_URL="https://otologic.jp/sounds/bgm/pre/tikara%20ga%20minagiru.mp3";
+let BGM_URL=BGM_FALLBACK_URL;
+const BGM_PARTS=["./assets/arena-music-1.dat", "./assets/arena-music-2.dat", "./assets/arena-music-3.dat", "./assets/arena-music-4.dat", "./assets/arena-music-5.dat", "./assets/arena-music-6.dat"];
+const BGM_KEY="5ljqDe3awuTmLUCm/kiVOw==";
+const BGM_IV="L4P1PprhOXN7C7iM";
+async function prepareArenaMusic(){
+  const starts=['btn-start','btn-restart','restartBtn'].map($).filter(Boolean);
+  const enabled=starts.filter(b=>!b.disabled);
+  const text=$('btn-start')?.querySelector('.start-text');
+  const label=text?.textContent;
+  enabled.forEach(b=>{b.disabled=true;b.setAttribute('aria-busy','true');});
+  if(text)text.textContent='LOADING';
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+    if(!window.crypto?.subtle)throw new Error('Web Crypto unavailable');
+    const parts=await Promise.all(BGM_PARTS.map(async path=>{
+      const response=await fetch(path,{signal:controller.signal});
+      if(!response.ok)throw new Error('BGM '+response.status);
+      return new Uint8Array(await response.arrayBuffer());
+    }));
+    const bytes=new Uint8Array(parts.reduce((n,p)=>n+p.byteLength,0));
+    let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
+    const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    const key=await window.crypto.subtle.importKey('raw',decode(BGM_KEY),'AES-GCM',false,['decrypt']);
+    const audio=await window.crypto.subtle.decrypt({name:'AES-GCM',iv:decode(BGM_IV)},key,bytes);
+    BGM_URL=URL.createObjectURL(new Blob([audio],{type:'audio/mp4'}));
+    audioTrace('Electric Highway ready');
+  }catch(e){
+    console.warn('Arena BGM unavailable; using fallback',e);
+    audioTrace('Arena BGM fallback',String(e?.name||e));
+  }finally{
+    clearTimeout(timeout);
+    if(text)text.textContent=label||'START';
+    enabled.forEach(b=>{b.disabled=false;b.removeAttribute('aria-busy');});
+  }
+}
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
 let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
@@ -1428,6 +1465,7 @@ window.addEventListener('pagehide',()=>{if(session){pause();saveActive();}if(syn
 initUi();reconcile();
 if(!location.hash)location.hash='#home';
 render();updateHome();
+prepareArenaMusic();
 syncInit();
 window.machoPatchStatus=()=>({
   level:progress.level,sub:progress.sub,date:progress.day.date,

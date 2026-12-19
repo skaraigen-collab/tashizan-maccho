@@ -707,3 +707,4 @@ body.is-home .card-count.is-complete{font-size:clamp(13px,2.4dvh,22px)}
 /* Keep the existing menu usable above the full-screen set-clear result. */
 body:not(.is-home) .top-ui{z-index:980;pointer-events:none}
 body:not(.is-home) .top-ui .hamburger-btn{pointer-events:auto}
+body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dvh,46px);letter-spacing:0}
