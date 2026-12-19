@@ -13,14 +13,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>たしざんマッチョ</title>
   <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
-  <link rel="stylesheet" href="./style.css?v=1">
+  <link rel="stylesheet" href="./style.css?v=2">
   <script src="./script.js?v=3" defer></script>
 </head>
 <body>
 <header class="top-ui">
   <div class="logo-wrap">
     <!-- 画像URLは、たしざんマッチョのロゴを公開したら差し替え -->
-    <img src="https://i.postimg.cc/Dy0QpKxP/A800AB23-F850-43E9-B3F6-1BCB57A2096C.png" alt="たしざんマッチョ" class="app-logo">
+    <img src="./assets/machcho-logo.webp" alt="たしざんマッチョ" class="app-logo">
   </div>
   <button type="button" class="hamburger-btn" aria-label="メニュー">
     <span></span><span></span><span></span>
@@ -47,7 +47,7 @@
         <img
           src="https://i.postimg.cc/mkwdYN24/05A52261-2015-4CF4-B254-33AEB48B370F.png"
           alt="たしざんマッチョ"
-          class="hero-img">
+          class="hero-img" onload="this.closest('.hero-card-row').classList.remove('hero-unavailable')" onerror="this.closest('.hero-card-row').classList.add('hero-unavailable')">
       </div>
       <section class="mission-card">
         <div class="card-header">

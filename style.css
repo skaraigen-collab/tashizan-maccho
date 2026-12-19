@@ -343,3 +343,112 @@ body.is-home{
 .sync-actions{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:18px 0}
 .sync-actions .btn{min-height:44px;white-space:normal}
 .sync-actions .btn:disabled{opacity:.5;cursor:default}
+
+/* たしざんマッチョ：トレーニングジム・テーマ
+   ロゴのネイビー／青／赤／金を使用。算数のドット色・問題の構造は維持。 */
+:root {
+  --bg:#e9f4ff;
+  --card:#fff;
+  --text:#102448;
+  --ink:#102448;
+  --muted:#526783;
+  --logo-red:#e6252e;
+  --btn-outline:#0a2148;
+  --overlay-bg:rgba(4,20,49,.76);
+  --card-bg:#fff;
+  --accent-red:#e6252e;
+  --accent-red-dark:#a80f22;
+  --macho-navy:#071d43;
+  --macho-blue:#1266d3;
+  --macho-gold:#ffd22e;
+  --macho-border:#b5d3ff;
+}
+html{min-height:100%;background:var(--macho-navy)}
+body{min-height:100dvh;background:var(--bg)}
+body.is-home{
+  background-color:var(--macho-navy);
+  background-image:linear-gradient(180deg,rgba(3,21,55,.11),rgba(3,21,55,0) 56%,rgba(3,21,55,.14)),url('./assets/training-gym.webp');
+  background-size:cover,cover;
+  background-position:center center,center center;
+  background-repeat:no-repeat;
+  background-attachment:scroll,scroll;
+}
+body.is-home .top-ui{padding-top:max(16px,env(safe-area-inset-top));padding-bottom:6px}
+.logo-wrap{transform:none;width:100%;padding:0 45px}
+.app-logo{width:min(100%,340px);max-width:340px;filter:drop-shadow(0 7px 8px rgba(0,18,54,.38))}
+body.is-home .app-shell{min-height:0;padding-top:6px}
+body.is-home .main-area{margin-top:clamp(12px,4vh,34px)}
+.hero-card-row{align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);margin:0}
+.hero-wrap{transform:translateY(12px)}
+.hero-img{max-width:190px;filter:drop-shadow(0 8px 5px #001b4599)}
+.hero-card-row.hero-unavailable{grid-template-columns:minmax(0,320px);justify-content:center}
+.hero-unavailable .hero-wrap{display:none}
+.mission-card{
+  border:3px solid var(--macho-navy);border-top:6px solid var(--macho-gold);
+  border-radius:22px;background:linear-gradient(180deg,#fff,#f3f8ff);
+  box-shadow:0 6px 0 rgba(4,22,54,.8),0 15px 30px rgba(4,22,54,.36);
+}
+.lv-num{color:var(--macho-blue)}
+.card-count{color:var(--macho-navy)}
+.start-btn,.clear-start-btn{
+  border:2px solid var(--macho-navy);
+  background:linear-gradient(180deg,#ff4b3b,#df172b);
+  box-shadow:0 5px 0 var(--macho-navy);
+  text-shadow:0 1px 1px #91152a;
+}
+.start-icon{background:var(--macho-gold);color:#9c5100;box-shadow:0 1px 0 #a66b00}
+.hamburger-btn{
+  right:12px;top:max(12px,env(safe-area-inset-top));width:42px;height:42px;
+  justify-content:center;gap:5px;align-items:center;
+  background:var(--macho-navy);border:1.5px solid #85b4f4;border-radius:11px;
+  box-shadow:0 3px 0 #051431;
+}
+.hamburger-btn span{width:22px;height:3px;background:#fff;opacity:1}
+.overlay-menu{background:rgba(3,18,46,.67)}
+.overlay-inner{background:#f7fbff;border:2px solid var(--macho-navy);border-top:4px solid var(--macho-gold);margin-top:62px;box-shadow:0 12px 30px #061e4b55}
+.overlay-item{color:var(--macho-navy)}
+.overlay-item+.overlay-item{border-color:#d4e4fa}
+#calc-shell{background:linear-gradient(150deg,#d1e8ff 0,#f2f8ff 50%,#dbedff 100%);min-height:100dvh}
+.card{
+  border:1.5px solid var(--macho-border);
+  border-top:4px solid var(--macho-blue);
+  border-radius:18px;
+  box-shadow:0 7px 18px rgba(18,66,135,.12);
+}
+.page-title{color:#1454ab}
+.btn{border-color:var(--macho-navy);color:var(--macho-navy);background:#fff;box-shadow:0 2px 0 #c0d7f4}
+.btn:active{box-shadow:none}
+#page-quiz .quiz-meta{color:#325787;font-weight:800}
+#page-quiz .countdown{color:var(--macho-blue)}
+#page-quiz .mc-term.mc-input{background:#f4f8ff;border-color:#d2deef}
+#page-quiz .mc-term.mc-input.active{border-color:var(--macho-blue);background:#e5f1ff}
+#page-quiz .mc-term.mc-input.error{border-color:#ef4444}
+#page-quiz .mc-term.mc-input.complete{background:#fff;border-color:#c8e9dd}
+#page-quiz .mini-pad .mini{border:1.5px solid var(--macho-navy);background:linear-gradient(#fff,#f5f9ff);border-radius:12px;box-shadow:0 3px 0 #b8cfe9}
+#page-quiz .mini-pad .mini:active{box-shadow:none;transform:translateY(2px)}
+.log-table th{background:#eaf3ff;color:var(--macho-navy)}
+.log-table th,.log-table td{border-color:#d5e4f7}
+.mc-settings select{border-color:var(--macho-navy);color:var(--macho-navy);background:#f8fbff}
+.mc-guide{background:#f1f7ff;border-color:#d6e5f9;color:#30435a}
+.mc-guide h3,.mc-level-guide dt{color:#1454ab}
+.clear-card,#macho-day-overlay .mc-day-card{background:linear-gradient(180deg,#fffdf3,#fff);border:3px solid var(--macho-navy);border-top:5px solid var(--macho-gold);box-shadow:0 14px 40px #00152e99}
+.clear-title{color:#ca1a2d;text-shadow:0 1px 0 #ffe57a}
+.clear-time,.clear-round{color:var(--macho-navy)}
+#macho-day-overlay .mc-day-main{color:#1454ab}
+#macho-day-overlay .mc-day-home{background:var(--accent-red);border-color:var(--macho-navy);box-shadow:0 3px 0 var(--macho-navy)}
+.macho-tutorial-overlay{background:linear-gradient(165deg,#d9eeff,#f1f7ff)}
+.macho-tutorial-shell{border-color:var(--macho-border);box-shadow:0 8px 20px #164f8520}
+.macho-tutorial-heading,.macho-tutorial-intro .intro-kicker{color:#1454ab}
+.macho-tutorial-actions button{border-color:var(--macho-navy);color:var(--macho-navy)}
+.macho-tutorial-actions button.next{background:var(--accent-red);color:#fff;box-shadow:0 3px 0 var(--macho-navy)}
+@media(max-width:420px){
+  .logo-wrap{padding:0 45px}
+  .app-logo{width:min(100%,320px)}
+  body.is-home .main-area{margin-top:clamp(8px,3vh,24px)}
+  .mission-card{padding:14px 12px 16px}
+  .card-count{font-size:clamp(25px,8vw,35px)}
+  .lv-label{font-size:15px}
+  .lv-num{font-size:30px}
+  .card-next{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.hero-img{animation:none}}
