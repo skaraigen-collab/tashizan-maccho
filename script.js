@@ -263,24 +263,27 @@ function prepareVoices(){
  voicePreparation=new Promise(resolve=>{let timer;const finish=()=>{clearTimeout(timer);speechSynthesis.removeEventListener('voiceschanged',finish);state.jpVoice=pickJapaneseVoice();resolve(state.jpVoice);};speechSynthesis.addEventListener('voiceschanged',finish);timer=setTimeout(finish,500);}).finally(()=>{voicePreparation=null;});
  return voicePreparation;
 }
-function cancelSpeech(recover=true){
- speechGeneration++;if(speechActive)speechActive.finish(false);
+function cancelSpeech(recover=true,status="cancelled"){
+ speechGeneration++;if(speechActive)speechActive.finish(false,status);
  try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(_){}
  if(recover)scheduleBgmRecovery();
 }
-async function speakJa(text,rate=1.1){
- if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return;
+async function speakJa(text,rate=1.1,options={}){
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return 'unavailable';
  if(speechActive)cancelSpeech(false);
- const gen=++speechGeneration;const voice=await prepareVoices();
- if(gen!==speechGeneration||document.hidden)return;
+ const gen=++speechGeneration;const voice=options.defaultVoice?null:await prepareVoices();
+ if(gen!==speechGeneration||document.hidden)return 'cancelled';
  return new Promise(resolve=>{
-  let timer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
-  const finish=(recover=true)=>{if(settled)return;settled=true;clearTimeout(timer);u.onstart=null;u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve();};
+  let timer,startTimer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
+  const finish=(recover=true,status='cancelled')=>{if(settled)return;settled=true;clearTimeout(timer);clearTimeout(startTimer);u.onstart=null;u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve(status);};
   speechActive={utterance:u,finish};
-  u.onstart=()=>{audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
-  u.onend=()=>{audioTrace('TTS end');finish();};u.onerror=e=>{audioTrace('TTS error',e?.error||'');finish();};
-  timer=setTimeout(()=>{if(speechActive?.utterance===u)cancelSpeech();else finish(false);},Math.max(4000,text.length*300));
-  try{audioSessionSetup(true);audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish();}
+  u.onstart=()=>{clearTimeout(startTimer);audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
+  u.onend=()=>{audioTrace('TTS end');finish(true,'ended');};u.onerror=e=>{audioTrace('TTS error',e?.error||'');finish(true,'error');};
+  const timedOut=()=>{if(speechActive?.utterance===u)cancelSpeech(true,'timeout');else finish(false,'cancelled');};
+  timer=setTimeout(timedOut,Math.max(4000,text.length*300));
+  // Only tutorials block animation on speech. A missing start event must not hold the lesson.
+  if(options.startTimeout)startTimer=setTimeout(()=>{audioTrace('TTS start timeout');timedOut();},options.startTimeout);
+  try{audioSessionSetup(true);if(options.startTimeout&&speechSynthesis.paused)speechSynthesis.resume();audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
  });
 }
 function warmupTTSOnce(){audioSessionSetup(true);prepareVoices().catch(()=>{});}
@@ -901,6 +904,8 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   function saveActive(){
     if(activeSaveTimer!==null){clearTimeout(activeSaveTimer);activeSaveTimer=null}
     if(!session||progress.day?.completed||session.qIdx>=PER_SET||session.setIdx!==progress.day.sets.length||session.qIdx!==progress.day.partial.length)return;
+    // Reopening an unfinished tutorial must not be mistaken for resuming a calculation.
+    if(state.current?.kind==='tutorial'||(!state.current&&state.questions?.[0]?.kind==='tutorial'))return;
     progress.day.active={step:session.step,typed:session.typed,miss:session.miss,helper:session.helper,helperText:session.helperText||'',helperTasks:session.helperTasks||[],helperIndex:session.helperIndex||0,elapsedMs:Math.round(timeNow())};
     save();
   }
@@ -1200,6 +1205,8 @@ function judgeIfReady(isCorrect){
     <div class="macho-tutorial-shell">
       <div class="macho-tutorial-heading" id="macho-tutorial-level"></div>
       <svg id="macho-tutorial-svg" viewBox="0 0 620 462" role="img" aria-label="まとまりで計算するアニメーション"></svg>
+      <p id="macho-tutorial-caption" class="macho-tutorial-caption" hidden></p>
+      <button type="button" id="macho-tutorial-voice-retry" class="macho-tutorial-voice-retry" hidden>音声つきで もういちど</button>
       <div id="macho-tutorial-actions" class="macho-tutorial-actions">
         <button type="button" id="macho-tutorial-replay">もういちどみる</button>
         <button type="button" class="next" id="macho-tutorial-next">もんだいへすすむ</button>
@@ -1217,6 +1224,9 @@ function judgeIfReady(isCorrect){
   const tutorialCanvas=$('macho-tutorial-svg');
   const tutorialButtons=$('macho-tutorial-actions');
   const tutorialShapes={};
+  const tutorialCaption=$('macho-tutorial-caption');
+  const tutorialVoiceRetry=$('macho-tutorial-voice-retry');
+  let tutorialSpeechUnavailable=false,tutorialUseDefaultVoice=false;
 
   function tsvg(tag,attr={},parent){
     const n=document.createElementNS(SVG_NS,tag);
@@ -1260,8 +1270,33 @@ function judgeIfReady(isCorrect){
   }
   const tsleep=ms=>new Promise(r=>setTimeout(r,ms));
   async function tsay(str,id){
-    if(id!==tutorialRun||id!==state.ttsToken)return;
-    await presentWithTTS({kind:'speech',parts:[{text:str,rate:.89}]},id);
+    const alive=()=>id===tutorialRun&&id===state.ttsToken;
+    if(!alive())return;
+    const started=performance.now();
+    let status='unavailable';
+    if(!tutorialSpeechUnavailable){
+      try{
+        status=await speakJa(str,.89,{startTimeout:1800,defaultVoice:tutorialUseDefaultVoice});
+        if(!alive())return;
+        // Retry using the device's default Japanese voice instead of the selected voice.
+        if((status==='timeout'||status==='error')&&!tutorialUseDefaultVoice&&!document.hidden){
+          tutorialUseDefaultVoice=true;
+          status=await speakJa(str,.89,{startTimeout:1800,defaultVoice:true});
+        }
+      }catch(e){audioTrace('tutorial speech error',String(e));status='error';}
+      if(!alive())return;
+      if(status==='ended')return;
+      if(status==='cancelled'&&document.hidden)return;
+      tutorialSpeechUnavailable=true;
+      tutorialVoiceRetry.hidden=false;
+      audioTrace('tutorial caption fallback',status);
+    }
+    // Provide the same explanation in text if the device cannot speak. Pace short lines
+    // even when TTS failed immediately, without waiting for repeated OS timeouts.
+    tutorialCaption.textContent=str;
+    tutorialCaption.hidden=false;
+    const readingMs=Math.min(4200,Math.max(850,str.length*100));
+    await tsleep(Math.max(300,readingMs-(performance.now()-started)));
   }
   async function tmove(piece,fx,fy,tx,ty,id,duration=850,delay=0){
     if(delay)await tsleep(delay);
@@ -1462,23 +1497,36 @@ function judgeIfReady(isCorrect){
     await tsay(`${a+b}`,id);
   }
   async function tplay(lv,id,intro=true){
-    // 引き算ザムライと同じ音声トークンを使用。独自のcancel()なし。
+    // 引き算ザムライと同じ音声トークンを使用。
     tutorialRun=id;
+    tutorialSpeechUnavailable=false;tutorialUseDefaultVoice=false;
+    tutorialCaption.hidden=true;tutorialVoiceRetry.hidden=true;
     tutorialButtons.classList.remove('ready');
     tutorialCanvas.replaceChildren();
-    const pos=tsetup(lv);
-    if(id!==state.ttsToken)return;
-    if(lv<=2)await tplayOneRow(lv,id,pos,intro);
-    else await tplayTwoRow(lv,id,pos,intro);
-    if(id!==state.ttsToken)return;
+    try{
+      const pos=tsetup(lv);
+      if(id!==state.ttsToken)return;
+      if(lv<=2)await tplayOneRow(lv,id,pos,intro);
+      else await tplayTwoRow(lv,id,pos,intro);
+    }catch(e){
+      console.warn('Tutorial animation failed',e);
+      audioTrace('tutorial error',String(e));
+      if(id!==tutorialRun||id!==state.ttsToken)return;
+      tutorialCaption.textContent='もういちど みるか、もんだいへ すすんでね。';tutorialCaption.hidden=false;
+    }
+    if(id!==tutorialRun||id!==state.ttsToken)return;
+    tutorialVoiceRetry.hidden=true;
     tutorialButtons.classList.add('ready');
   }
 
   function tutorialNeeded(){
     if(!session || session.level<1 || session.level>6) return false;
     const d=progress.day;
+    // Previous versions could save an empty first-question resume record on tutorial exit.
+    const a=d?.active;
+    const untouched=!a||(Number(a.step||0)===0&&!a.typed&&!a.miss&&!a.helper&&!a.helperTasks?.length);
     return Boolean(d && d.tutorialSeenLevel!==session.level &&
-      d.sets.length===0 && d.partial.length===0 && !d.active);
+      d.sets.length===0 && d.partial.length===0 && untouched);
   }
   function closeTutorial(){
     tstop();
@@ -1487,6 +1535,12 @@ function judgeIfReady(isCorrect){
   }
   // チュートリアルも state.current の問題のひとつ。
   // 再生・次の問題も presentWithTTS / nextQuestion に戻す。
+  tutorialVoiceRetry.addEventListener('click',()=>{
+    if(state.current?.kind!=='tutorial'||$('macho-tutorial-overlay').hidden)return;
+    cancelSpeech(false);
+    const token=++state.ttsToken;
+    presentWithTTS({...state.current,replay:true},token);
+  });
   $('macho-tutorial-replay').addEventListener('click',()=>{
     if(state.current?.kind!=='tutorial'||!tutorialButtons.classList.contains('ready'))return;
     const token=++state.ttsToken;

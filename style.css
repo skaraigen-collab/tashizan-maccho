@@ -708,3 +708,8 @@ body.is-home .card-count.is-complete{font-size:clamp(13px,2.4dvh,22px)}
 body:not(.is-home) .top-ui{z-index:980;pointer-events:none}
 body:not(.is-home) .top-ui .hamburger-btn{pointer-events:auto}
 body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dvh,46px);letter-spacing:0}
+
+/* 読み上げを利用できない端末でもチュートリアルを続ける */
+.macho-tutorial-caption{margin:8px 4px 4px;color:#253b4a;text-align:center;font-size:clamp(15px,4vw,19px);font-weight:800;line-height:1.65;min-height:2em}
+.macho-tutorial-voice-retry{display:block;margin:6px auto;padding:9px 14px;border:1px solid #b78e43;border-radius:12px;background:#fff5dd;color:#513d20;font:inherit;font-weight:800;min-height:42px}
+.macho-tutorial-caption[hidden],.macho-tutorial-voice-retry[hidden]{display:none!important}
