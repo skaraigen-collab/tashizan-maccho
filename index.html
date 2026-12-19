@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <!--
+    たしざんマッチョ｜2026-11-17 更新
+    ひきざんざむらい改修版ベース・本棚/LEVELS/STRONG等を削除
+    画像はPostimages、音源はOtoLogic。詳しいURLはJS冒頭を参照。
+    CodePen Projects：index.html / style.css / script.js
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>たしざんマッチョ</title>
+  <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
+  <link rel="stylesheet" href="./style.css?v=1">
+  <script src="./script.js?v=1" defer></script>
+</head>
+<body>
+<header class="top-ui">
+  <div class="logo-wrap">
+    <!-- 画像URLは、たしざんマッチョのロゴを公開したら差し替え -->
+    <img src="https://i.postimg.cc/Dy0QpKxP/A800AB23-F850-43E9-B3F6-1BCB57A2096C.png" alt="たしざんマッチョ" class="app-logo">
+  </div>
+  <button type="button" class="hamburger-btn" aria-label="メニュー">
+    <span></span><span></span><span></span>
+  </button>
+</header>
+
+<nav id="nav-menu" class="overlay-menu" aria-hidden="true">
+  <div class="overlay-inner">
+    <button type="button" class="overlay-item" data-target="#home">Home</button>
+    <button type="button" class="overlay-item" data-target="#logs">Records</button>
+    <button type="button" class="overlay-item" data-target="#wrong">Mistakes</button>
+    <button type="button" class="overlay-item" data-target="#edit">Settings</button>
+    <button type="button" class="overlay-item" data-target="#sync">ログイン・同期</button>
+    <button type="button" class="overlay-item" data-href="https://codepen.io/xruzdnqv-the-flexboxer/debug/myEdJpL">BOSS</button>
+  </div>
+</nav>
+
+<!-- HOME：元デザインを維持。本棚のみ削除 -->
+<div id="home-shell" class="app-shell">
+  <main class="main-area">
+    <div class="hero-card-row">
+      <div class="hero-wrap">
+        <!-- 画像URLは、たしざんマッチョのキャラクターを公開したら差し替え -->
+        <img
+          src="https://i.postimg.cc/mkwdYN24/05A52261-2015-4CF4-B254-33AEB48B370F.png"
+          alt="たしざんマッチョ"
+          class="hero-img">
+      </div>
+      <section class="mission-card">
+        <div class="card-header">
+          <div class="card-lv">
+            <span class="lv-label">Lv.</span>
+            <span class="lv-num" id="home-lv">1</span>
+          </div>
+          <div class="card-next" id="home-next">LEVEL 1-A<br>まいにち 7もん × 10</div>
+        </div>
+        <div class="card-count" id="home-count">1かいめ</div>
+        <button type="button" class="start-btn" id="btn-start">
+          <span class="start-icon">★</span>
+          <span class="start-text">START</span>
+        </button>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- 計算・記録・設定 -->
+<div id="calc-shell" class="hidden">
+  <div id="calc-main">
+<section id="page-quiz" class="card hidden">
+      <div class="card-body">
+        <h2 class="page-title quiz-title">QUIZ</h2>
+        <div class="quiz-top">
+          <div class="quiz-meta sm muted"><span id="level-indicator"></span></div>
+          <div class="display big" id="question">
+            <span id="exprL"></span> ＝ <span id="answerInline"></span>
+          </div>
+          <div id="countdown" class="countdown"></div>
+          <div class="grid25-wrap"><div id="grid25" class="grid25"></div></div>
+          <!-- JavaScriptがここにたしざんの式・補習画面を追加します -->
+        </div>
+        <div class="quiz-bottom">
+          <div id="mini-pad" class="mini-pad"></div>
+          <div class="quit-wrap" style="margin-top:8px;text-align:center">
+            <button type="button" class="btn" onclick="stopQuiz()">⏹ やめる</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-finish" class="card hidden" style="text-align:center">
+      <h2 class="page-title">RESULT</h2>
+      <div id="result-performance" class="md" style="margin-top:8px">
+        <div>平均タイム：<strong><span id="avg-time">0.00</span> 秒</strong></div>
+        <div class="stars" id="star-line">☆☆☆</div>
+        <div id="star-note" class="sm muted"></div>
+      </div>
+      <div class="start-wrap" style="display:flex;justify-content:center;margin-top:12px">
+        <button type="button" id="btn-restart" class="start-btn start-btn-sub">
+          <span class="start-icon">★</span><span class="start-text">START</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="page-wrong" class="card hidden">
+      <h2 class="page-title">MISTAKES</h2>
+      <ul id="wrong-list"></ul>
+    </section>
+
+    <section id="page-logs" class="card hidden">
+      <h2 class="page-title">RECORDS</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button type="button" class="btn" id="copy-logs">コピペ</button>
+      </div>
+      <table class="log-table" id="log-table">
+        <thead><tr>
+          <th>日付</th><th>問題数</th><th>レベル</th><th>形式</th>
+          <th>図</th><th>結果</th><th>平均</th><th>ミス</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="page-edit" class="card hidden">
+      <h2 class="page-title">SETTINGS</h2>
+      <div class="mc-settings">
+        <label for="macho-setting-stage">きょう はじめる ステージ</label>
+        <select id="macho-setting-stage">
+          <option value="1-A">LEVEL 1-A</option>
+          <option value="1-B">LEVEL 1-B</option>
+          <option value="2-A">LEVEL 2-A</option>
+          <option value="2-B">LEVEL 2-B</option>
+          <option value="2-C">LEVEL 2-C</option>
+          <option value="3-A">LEVEL 3-A</option>
+          <option value="3-B">LEVEL 3-B</option>
+          <option value="3-C">LEVEL 3-C</option>
+          <option value="4-A">LEVEL 4-A</option>
+          <option value="4-B">LEVEL 4-B</option>
+          <option value="4-C">LEVEL 4-C</option>
+          <option value="5-A">LEVEL 5-A</option>
+          <option value="5-B">LEVEL 5-B</option>
+          <option value="5-C">LEVEL 5-C</option>
+          <option value="6-A">LEVEL 6-A</option>
+          <option value="6-B">LEVEL 6-B</option>
+          <option value="6-C">LEVEL 6-C</option>
+        </select>
+        <button type="button" class="btn" id="macho-setting-save">このステージから はじめる</button>
+        <p id="macho-setting-note"></p>
+      </div>
+      <section class="mc-guide" aria-label="あそびかたと出題ルール">
+        <h3>あそびかた・すすみかた</h3>
+        <p><b>1セットは7問、1日は10セット（70問）</b>です。7問クリアしたら、CLEAR画面のSTARTで次のセットを始めます。</p>
+        <p>同じ日に中断したら、次に開いたとき続きから再開できます。<b>翌日は1セット目から</b>始まります。10セット全部終わった日だけ、翌日に次のステージへ進みます。</p>
+        <p>A・Bは70問完了で次へ。<b>レベル1-B、レベル2〜6-C</b>は、70問の<b>平均が6.0秒未満、かつミス3問以内</b>で合格です。届かなければ翌日も同じステージを練習します。</p>
+        <p>レベル6-Cまでクリアすると、最後は全レベル混合の<b>暗算編（⑥）</b>になります。</p>
+        <h3>レベルごとの出題</h3>
+        <dl class="mc-level-guide">
+          <dt>Lv.1</dt><dd>10の倍数どうし：30＋40＝70</dd>
+          <dt>Lv.2</dt><dd>片方だけ一の位が0：40＋35＝75</dd>
+          <dt>Lv.3</dt><dd>繰り上がりなし：43＋15＝58</dd>
+          <dt>Lv.4</dt><dd>一の位だけ繰り上がる：38＋49＝87</dd>
+          <dt>Lv.5</dt><dd>十の位だけ繰り上がる：73＋45＝118</dd>
+          <dt>Lv.6</dt><dd>両方で繰り上がる：78＋65＝143</dd>
+        </dl>
+        <h3>ヒントの量（①〜⑥）</h3>
+        <p>①タイル図＋読み上げ／②途中式と音声／③うすい途中式／④途中式を隠す／⑤縦の足し算／⑥式だけで暗算。</p>
+        <p><b>Lv.1-A：</b>①×5セット → ⑥×5セット。<br><b>Lv.1-B：</b>⑥×10セット。</p>
+        <p><b>Lv.2〜6-A：</b>①①①①①②②③④⑤<br><b>B：</b>①②③④⑤⑤⑤⑤⑤⑤<br><b>C：</b>⑤⑤⑤⑤⑤⑤⑤⑤⑤⑤</p>
+        <h3>操作・補習・設定</h3>
+        <p>白い数字ボタンで答えを入力します。<b>⌫</b> は1文字戻すボタンです。途中の一桁の足し算を間違えたら、5×5のマスで同じ問題を解き直します。正解すると元の問題に戻ります。</p>
+        <p>問題文と途中式は自動で読み上げます。読み上げ中もBGMは流れ続ける設計です（iPhoneの機種やSafariの動作によっては同時再生できない場合があります）。</p>
+        <p><b>SETTINGSでステージを変更すると、今日のセット数は0に戻り、そのステージをA・B・Cから直接始められます。</b> 過去の記録は残ります。</p>
+      </section>
+    </section>
+
+      <section id="page-sync" class="card hidden">
+        <h2 class="page-title">ログイン・同期</h2>
+        <p id="sync-account"></p>
+        <p id="sync-status" role="status" aria-live="polite">接続確認中…</p>
+        <div class="sync-actions">
+          <button class="btn" id="sync-login" disabled>Googleでログイン</button>
+          <button class="btn" id="sync-retry" hidden>今すぐ同期</button>
+          <button class="btn" id="sync-recover" hidden>クラウドの記録を読み込む</button>
+          <button class="btn" id="sync-backup">記録をバックアップ</button>
+          <button class="btn" id="sync-logout" hidden>ログアウト</button>
+        </div>
+        <p class="sm muted">同じGoogleアカウントで学習記録を引き継げます。同期済みを確認してから端末を切り替えてください。</p>
+      </section>
+  </div>
+</div>
+
+<!-- 元アプリのCLEAR演出（3つ星とSTART） -->
+<div class="clear-overlay" id="clearOverlay">
+  <div class="clear-card">
+    <img
+      src="https://i.postimg.cc/Pp9zDmw8/0953DF1B-1213-4371-870B-AA47F578E2BB.png"
+      alt="クリアしたマッチョ"
+      class="clear-hero">
+    <div class="clear-stars">
+      <svg class="clear-star left empty" viewBox="0 0 100 100">
+        <path fill="#facc15" stroke="#b45309" stroke-width="6"
+          d="M50 7 L63 36 L95 38 L71 58 L78 90 L50 73 L22 90 L29 58 L5 38 L37 36 Z"/>
+      </svg>
+      <svg class="clear-star center filled" viewBox="0 0 100 100">
+        <path fill="#facc15" stroke="#b45309" stroke-width="6"
+          d="M50 7 L63 36 L95 38 L71 58 L78 90 L50 73 L22 90 L29 58 L5 38 L37 36 Z"/>
+      </svg>
+      <svg class="clear-star right empty" viewBox="0 0 100 100">
+        <path fill="#facc15" stroke="#b45309" stroke-width="6"
+          d="M50 7 L63 36 L95 38 L71 58 L78 90 L50 73 L22 90 L29 58 L5 38 L37 36 Z"/>
+      </svg>
+    </div>
+    <div class="clear-round" id="clearRound"></div>
+    <div class="clear-title">CLEAR!</div>
+    <div class="clear-time" id="clearTime">05秒00</div>
+    <button type="button" class="clear-start-btn" id="restartBtn">START</button>
+  </div>
+</div>
+</body>
+</html>

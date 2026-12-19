@@ -1,0 +1,345 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap');
+
+:root{
+  --bg:#fff7e6;--card:#fff;--text:#111827;--muted:#64748b;
+  --red:#ef4444;--blue:#3b82f6;--ink:#073047;
+  --logo-red:#ef4444;--btn-outline:#111827;
+  --overlay-bg:rgba(0,0,0,.5);--card-bg:#fff4dd;
+  --accent-red:#f97316;--accent-red-dark:#c2410c;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html,body,button,a,input,select,.hamburger-btn,.overlay-item,.start-btn,.btn,.mini-pad button{
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:'Nunito',system-ui,-apple-system,'Noto Sans JP',sans-serif;
+}
+body.is-home{
+  background:#000;
+  background-image:
+    linear-gradient(to bottom,rgba(224,242,254,.70) 0 80px,rgba(224,242,254,.40) 80px 200px,rgba(224,242,254,.15) 200px 100%),
+    url('https://i.postimg.cc/VkwVz84c/3A9FB4F1-B5A1-4C2E-AEC5-A9FB32A82A7C.png');
+  background-size:auto,cover;background-position:top,center top;
+  background-repeat:no-repeat;
+}
+.hidden{display:none!important}
+.sm{font-size:12px}.md{font-size:18px}.muted{color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* 元のホーム画面（本棚なし） */
+.top-ui{
+  position:relative;z-index:10;display:flex;justify-content:center;
+  align-items:center;padding-top:8px;
+}
+.logo-wrap{display:flex;justify-content:center;align-items:center;transform:translateX(12px)}
+.app-logo{width:100%;max-width:320px;display:block;object-fit:contain}
+.hamburger-btn{
+  position:fixed;right:16px;top:10px;z-index:999;width:32px;height:24px;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:0;border:0;background:transparent;cursor:pointer;
+}
+.hamburger-btn span{height:3px;width:100%;background:#0f172a;opacity:.9;border-radius:999px}
+.app-shell{min-height:calc(100dvh - 90px);max-width:520px;margin:auto;padding:1px 12px 32px;position:relative;color:var(--ink)}
+.main-area{margin-top:2px}
+.hero-card-row{
+  display:grid;grid-template-columns:1.1fr 1.5fr;
+  align-items:end;column-gap:4px;margin:0 4px 4px;
+}
+.hero-wrap{
+  display:flex;align-items:flex-end;justify-content:center;
+  position:relative;z-index:3;transform:translateY(10px);
+}
+.hero-img{
+  width:150%;max-width:190px;position:relative;z-index:3;
+  filter:drop-shadow(0 6px 4px rgba(0,0,0,.35));
+  transform-origin:50% 92%;animation:heroIdle 2.6s infinite;
+}
+@keyframes heroIdle{
+  0%,100%{transform:translate(4px,0) scale(1.08) rotate(-.6deg)}
+  20%{transform:translate(4px,2px) scale(1.075) rotate(.4deg)}
+  40%{transform:translate(4px,0) scale(1.08) rotate(-.3deg)}
+  70%{transform:translate(4px,1px) scale(1.077) rotate(.2deg)}
+  78%{transform:translate(4px,4px) scale(1.07)}
+  82%{transform:translate(4px,0) scale(1.085) rotate(-.2deg)}
+}
+.mission-card{
+  background:#fff;border-radius:28px;padding:18px 20px 20px;
+  box-shadow:0 10px 26px rgba(0,0,0,.22);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;position:relative;z-index:1;
+}
+.card-header{width:100%;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.card-lv{display:inline-flex;align-items:baseline;gap:4px}
+.lv-label{font-size:18px;font-weight:700;letter-spacing:.04em}
+.lv-num{font-size:35px;font-weight:800;color:var(--logo-red)}
+.card-next{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em;text-align:right}
+.card-count{width:100%;text-align:center;font-size:35px;font-weight:800;letter-spacing:.08em;margin:8px 0 18px}
+.start-btn{
+  width:100%;height:60px;border-radius:999px;border:3px solid var(--btn-outline);
+  background:var(--logo-red);color:#fff;display:flex;align-items:center;
+  justify-content:center;gap:8px;font:800 20px 'Nunito',sans-serif;
+  letter-spacing:.14em;box-shadow:0 4px 0 var(--btn-outline);
+  cursor:pointer;transition:transform .08s,box-shadow .08s;
+}
+.start-btn-sub{max-width:260px}
+.start-icon{
+  width:26px;height:26px;border-radius:50%;background:#fde047;color:#b45309;
+  display:flex;align-items:center;justify-content:center;font-size:15px;
+}
+.start-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--btn-outline)}
+
+/* 元のメニュー */
+.overlay-menu{
+  position:fixed;inset:0;background:rgba(0,0,0,.45);
+  display:none;align-items:flex-start;justify-content:flex-end;z-index:950;
+}
+.overlay-menu.open{display:flex}
+.overlay-inner{
+  margin:54px 12px 0 0;min-width:170px;background:#fff;border-radius:16px;
+  padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);
+  display:flex;flex-direction:column;gap:4px;
+}
+.overlay-item{
+  border:0;background:transparent;padding:8px 4px;text-align:left;
+  font-size:15px;font-weight:700;color:var(--ink);cursor:pointer;
+}
+.overlay-item+.overlay-item{border-top:1px solid #e5e7eb}
+
+/* 元の計算画面と数値キーパッド */
+#calc-shell{min-height:100vh;background:var(--bg)}
+#calc-main{max-width:560px;margin:auto;padding:70px 12px 20px;color:#0f172a}
+.card{
+  background:#fff;border:0;border-radius:16px;padding:16px;
+  box-shadow:0 8px 16px rgba(15,23,42,.08);
+}
+.page-title{margin:0 0 14px;font-size:20px;font-weight:900;letter-spacing:.16em;color:#f97316}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:10px 14px;border-radius:999px;border:2px solid #111827;
+  background:#fff;color:#111827;cursor:pointer;font-weight:800;
+  letter-spacing:.05em;font-family:inherit;transition:transform .05s;
+}
+.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.6;pointer-events:none}
+#page-quiz .card-body{display:flex;flex-direction:column;min-height:60vh}
+.quiz-title{display:none}
+.quiz-top{display:flex;flex-direction:column;justify-content:center;min-height:265px;gap:4px}
+.quiz-bottom{margin-top:auto}
+#question{text-align:center}
+.display{font-variant-numeric:tabular-nums;font-weight:800}
+.big{font-size:56px}
+.countdown{text-align:center;font-size:72px;font-weight:800}
+.mini-pad{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
+.mini-pad .mini{
+  flex:1 1 calc(20% - 6px);min-width:44px;max-width:100px;
+  padding:8px 0;font-size:16px;border-radius:999px;color:#0f172a;
+}
+.quit-wrap{display:none}
+.grid25-wrap{display:flex;justify-content:center}
+.grid25{display:grid;grid-template-columns:repeat(5,48px);grid-auto-rows:48px;gap:0;justify-content:center;margin:6px auto}
+.cell{width:48px;height:48px;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center;position:relative}
+.dotR,.dotB{width:28px;height:28px;border-radius:50%}
+.dotR{background:var(--red)}.dotB{background:var(--blue)}
+@keyframes dotPop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
+.dotAnim{animation:dotPop .18s ease-out forwards}
+
+/* RECORDSとSETTINGS（LEVELSページは削除済み） */
+.log-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.log-table th,.log-table td{border:1px solid #e5e7eb;padding:6px;font-size:12px;overflow-wrap:anywhere;text-align:left}
+.log-table th{background:#f9fafb}
+.log-table th:first-child,.log-table td:first-child{display:none}
+.mc-settings{display:flex;flex-direction:column;gap:14px;max-width:330px;margin:24px auto;text-align:center}
+.mc-settings label{font-weight:800;font-size:17px}
+.mc-settings select{padding:14px;border:2px solid #111827;border-radius:12px;font-family:inherit;font-size:16px;font-weight:600;background:#fff}
+.mc-settings button{padding:12px;font-size:16px}
+.mc-settings p{font-size:13px;color:var(--muted);text-align:center}
+
+/* 元のCLEARアニメーション */
+.clear-overlay{
+  position:fixed;inset:0;z-index:900;background:var(--overlay-bg);
+  display:none;align-items:center;justify-content:center;pointer-events:none;
+}
+.clear-card{
+  position:relative;width:min(420px,90vw);background:var(--card-bg);
+  border-radius:28px;padding:82px 24px 28px;text-align:center;
+  box-shadow:0 18px 32px rgba(0,0,0,.4);pointer-events:auto;
+}
+.clear-hero{
+  position:absolute;left:50%;top:-20%;transform:translateX(-50%);
+  height:160px;pointer-events:none;
+}
+.clear-stars{display:flex;justify-content:center;align-items:flex-end;gap:0;margin-top:-6px;margin-bottom:6px}
+.clear-star{width:78px;height:78px}
+.clear-star.center{width:96px;height:96px;transform:translateY(-6px)}
+.clear-star.left{margin-right:-10px}.clear-star.right{margin-left:-10px}
+.clear-star path{stroke-linejoin:round}
+.clear-star.filled{filter:drop-shadow(0 4px 4px rgba(0,0,0,.35));animation:starTwinkle 1.4s ease-in-out infinite alternate}
+.clear-star.empty{filter:none;opacity:.35}
+@keyframes starTwinkle{from{filter:brightness(1)}to{filter:drop-shadow(0 0 10px #facc15) brightness(1.15)}}
+.clear-round{font-weight:900;font-size:32px;letter-spacing:.12em;color:#0f172a;margin-bottom:6px}
+.clear-title{font-size:32px;font-weight:900;letter-spacing:.18em;margin-bottom:8px;color:#7c2d12}
+.clear-time{font-size:32px;font-weight:800;color:#0f172a;margin-bottom:18px}
+.clear-start-btn{
+  display:inline-block;border:0;cursor:pointer;padding:10px 40px;
+  border-radius:999px;font:800 20px 'Nunito',sans-serif;
+  letter-spacing:.08em;color:#fff;background:var(--accent-red);
+  box-shadow:0 6px 0 var(--accent-red-dark);
+}
+.clear-start-btn:active{transform:translateY(3px);box-shadow:0 3px 0 var(--accent-red-dark)}
+
+/* たしざんマッチョ専用の途中式 */
+#page-quiz .macho-calculation{
+  width:min(100%,355px);min-height:280px;margin:0 auto;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:center;
+  color:#0f172a;
+}
+#page-quiz .mc-line{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr) 20px minmax(0,1fr);
+  align-items:center;gap:2px;
+}
+#page-quiz .mc-op{text-align:center;font-size:23px;font-weight:800}
+#page-quiz .mc-term{
+  height:50px;min-width:0;position:relative;display:flex;
+  justify-content:center;align-items:center;border-radius:10px;isolation:isolate;
+}
+#page-quiz .mc-term.mc-input{background:#fffcf5;border:2px solid #e8e0d5}
+#page-quiz .mc-term.mc-input.active{border-color:#f97316;background:#fff4df}
+#page-quiz .mc-term.mc-input.error{border-color:#ef4444}
+#page-quiz .mc-term.mc-input.complete{border-color:#d6e7dc;background:#fff}
+#page-quiz .mc-digits{
+  position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,1ch);
+  width:3ch;font-size:32px;line-height:1;font-weight:800;
+  font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;
+  text-shadow:0 0 4px #fff,0 0 5px #fff;
+}
+#page-quiz .mc-digits span{text-align:center}
+#page-quiz .mc-digits .blank{visibility:hidden}
+#page-quiz .mc-question .mc-digits{font-size:36px}
+#page-quiz .mc-art,#page-quiz .mc-art-top{
+  position:absolute;z-index:0;pointer-events:none;display:flex;
+  align-items:center;justify-content:center;
+}
+#page-quiz .mc-art{inset:0;opacity:.95}
+#page-quiz .mc-art-top{
+  bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  width:78px;height:43px;
+}
+#page-quiz .mc-art svg,#page-quiz .mc-art-top svg{width:78px;height:43px}
+#page-quiz .mc-topspace{height:53px}
+#page-quiz .mc-question{margin-bottom:4px}
+#page-quiz .mc-work+.mc-work{margin-top:5px}
+#page-quiz .mc-work.gray .mc-given .mc-digits,
+#page-quiz .mc-work.gray .mc-op:not(.mc-equals){color:#bec4cc;text-shadow:none}
+#page-quiz .mc-work.hide-terms .mc-given,
+#page-quiz .mc-work.hide-terms .mc-op{visibility:hidden}
+#page-quiz .mc-rule{
+  width:calc((100% - 44px)/3);border-top:2px solid #53627a;
+  margin:6px 0 2px auto;
+}
+#page-quiz .mc-result{display:flex;justify-content:flex-end}
+#page-quiz .mc-result .mc-term{width:calc((100% - 44px)/3)}
+#page-quiz .mc-sum-plus{
+  display:none;position:absolute;left:1px;top:50%;transform:translateY(-50%);
+  z-index:3;font-size:16px;font-weight:800;line-height:1;
+}
+#page-quiz .mc-sum-plus.show{display:block}
+#page-quiz .mc-term.flash{
+  background:#ffe69e!important;box-shadow:0 0 0 3px #facc15,0 0 18px #ffe080;
+}
+
+/* 一桁のミス時のマス補習 */
+#page-quiz #macho-helper{width:100%}
+#page-quiz .macho-helper-note{text-align:center;font-weight:800;font-size:16px;margin:4px 0}
+#page-quiz .macho-helper-equation{text-align:center;font-size:42px;font-weight:800;margin-top:18px}
+#page-quiz #macho-helper-grid{
+  display:grid;grid-template-columns:repeat(5,48px);
+  justify-content:center;margin:10px auto;max-width:100%;
+}
+#page-quiz #macho-helper-grid .cell{width:48px;height:48px}
+#page-quiz #macho-helper-grid .dotR,
+#page-quiz #macho-helper-grid .dotB{width:28px;height:28px;border-radius:50%}
+
+/* 1日10セット終了の達成画面 */
+#macho-day-overlay{
+  position:fixed;inset:0;z-index:10001;display:none;
+  align-items:center;justify-content:center;padding:22px;background:rgba(15,23,42,.74);
+}
+#macho-day-overlay.open{display:flex}
+#macho-day-overlay .mc-day-card{
+  width:min(100%,340px);padding:28px 18px;background:#fff4dd;
+  border:3px solid #111827;box-shadow:0 12px 35px #0006;
+  border-radius:25px;text-align:center;
+}
+#macho-day-overlay .mc-day-main{font-size:26px;line-height:1.5;font-weight:800;color:#1e3a8a}
+#macho-day-overlay .mc-day-sub{font-size:20px;line-height:1.65;font-weight:800;color:#1f2937;margin-top:18px}
+#macho-day-overlay .mc-day-home{
+  margin-top:22px;padding:12px 32px;border:2px solid #111827;
+  background:#f97316;color:#fff;border-radius:999px;
+  font-size:18px;font-family:inherit;font-weight:800;
+}
+
+@media(max-width:420px){
+  .app-shell{padding:1px 8px 20px}
+  .hero-card-row{column-gap:0}
+  .mission-card{padding:16px 16px 18px}
+  .start-btn{height:58px;font-size:18px}
+  #calc-main{padding:64px 8px 16px}
+  #page-quiz.card{padding-top:6px;padding-bottom:10px}
+  #page-quiz .mc-digits{font-size:28px}
+  #page-quiz .mc-question .mc-digits{font-size:32px}
+  #page-quiz .mc-term{height:46px}
+  #page-quiz #macho-helper-grid{grid-template-columns:repeat(5,43px)}
+  #page-quiz #macho-helper-grid .cell{width:43px;height:43px}
+  .clear-card{padding:75px 18px 24px}
+  .clear-hero{height:145px;top:-19%}
+  .clear-star{width:60px;height:60px}
+  .clear-round,.clear-title{font-size:32px}
+  .clear-time{font-size:28px}
+  .clear-start-btn{width:100%;max-width:260px}
+}
+
+/* iPhone: 二桁目の0も一回のタッチで入力 */
+.mini-pad .mini { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+
+
+/* 7. チュートリアル専用画面 */
+#macho-tutorial-overlay[hidden]{display:none!important}
+.macho-tutorial-overlay{position:fixed;inset:0;z-index:9999;overflow:auto;
+  background:#fff9ee;display:flex;flex-direction:column;justify-content:flex-start;
+  align-items:center;padding:15px 8px calc(30px + env(safe-area-inset-bottom));
+  font-family:Nunito,system-ui,-apple-system,'Noto Sans JP',sans-serif;color:#24384b}
+.macho-tutorial-shell{width:min(100%,460px);padding:11px 7px 15px;background:#fff;
+  border-radius:17px;border:1px solid #e6dfd5}
+.macho-tutorial-heading{font-size:16px;text-align:center;font-weight:900;min-height:22px;letter-spacing:.02em;color:#dc741e}
+.macho-tutorial-shell svg{display:block;width:100%;height:auto;overflow:visible}
+.macho-tutorial-actions{display:flex;gap:8px;justify-content:center;visibility:hidden;min-height:50px;margin-top:10px}
+.macho-tutorial-actions.ready{visibility:visible}
+.macho-tutorial-actions button{flex:1;min-height:48px;padding:8px 3px;border:2px solid #1f2937;
+  border-radius:999px;background:white;color:#1f2937;font-size:clamp(12px,3vw,16px);font-weight:800;
+  white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.macho-tutorial-actions button.next{background:#f97316;color:#fff;box-shadow:0 3px 0 #1f2937}
+.macho-tutorial-actions button:active{transform:translateY(2px)}
+
+/* 8. SETTINGSの説明（以前の「説明つき版」を復元） */
+.mc-guide{margin-top:26px;padding:16px 14px;background:#fffaf1;border:1px solid #e9ddc9;border-radius:15px;color:#30435a;font-size:13px;line-height:1.75}
+.mc-guide h3{font-size:15px;margin:16px 0 6px;color:#af581c}
+.mc-guide h3:first-child{margin-top:0}
+.mc-guide p{margin:5px 0 10px}
+.mc-level-guide{display:grid;grid-template-columns:42px 1fr;gap:6px 9px;margin:8px 0 14px}
+.mc-level-guide dt{font-weight:900;color:#be621c}
+.mc-level-guide dd{margin:0}
+/* 9. チュートリアル前の音声案内。読み上げ終了まで図は出さない */
+.macho-tutorial-intro{max-width:360px;min-height:255px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:18px auto 25px;padding:22px 16px;text-align:center;gap:25px}
+.macho-tutorial-intro .intro-kicker{font-size:17px;font-weight:900;color:#e8781f}
+.macho-tutorial-intro .intro-main{font-size:clamp(21px,6vw,27px);line-height:1.9;font-weight:900;color:#263750}
+.macho-tutorial-intro[hidden],#macho-tutorial-svg[hidden]{display:none!important}
+
+/* Login and sync */
+#page-sync [hidden]{display:none!important}
+#sync-account,#sync-status{overflow-wrap:anywhere;line-height:1.6}
+.sync-actions{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:18px 0}
+.sync-actions .btn{min-height:44px;white-space:normal}
+.sync-actions .btn:disabled{opacity:.5;cursor:default}
