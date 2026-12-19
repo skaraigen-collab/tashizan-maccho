@@ -610,3 +610,97 @@ body.is-home #btn-start:disabled{opacity:.6;cursor:default}
 .macho-tutorial-actions button.next{background:#f6b544;color:#241406;box-shadow:0 3px 0 #5f431e}
 body.is-home .lv-num.is-max{font-size:clamp(22px,4.7dvh,41px);letter-spacing:-.085em}
 body.is-home .card-count.is-complete{font-size:clamp(13px,2.4dvh,22px)}
+
+/* Victory arena — same full-screen world and button as HOME, without changing scoring. */
+#clearOverlay,#macho-day-overlay{
+  --victory-h:max(100dvh,480px);
+  position:fixed;inset:0;padding:0;align-items:flex-start;justify-content:center;
+  background:#070d17;overflow-x:hidden;overflow-y:auto;pointer-events:auto;
+}
+#clearOverlay .clear-card,#macho-day-overlay .mc-day-card{
+  position:relative;flex:0 0 auto;
+  width:min(100%,520px);max-width:none;height:var(--victory-h);min-height:var(--victory-h);
+  background:linear-gradient(180deg,#0001 0%,transparent 46%,#03071030 62%,#030711b0 100%),url('./assets/arena-champion.webp') center top/100% 100% no-repeat;
+  border:0;border-radius:0;padding:0;margin:0;box-shadow:none;color:#fff;
+  isolation:isolate;text-align:center;
+}
+#clearOverlay .clear-title,#macho-day-overlay .mc-day-heading{
+  position:absolute;top:calc(var(--victory-h)*.018);left:8px;right:8px;
+  height:calc(var(--victory-h)*.12);display:flex;align-items:center;justify-content:center;
+  margin:0;padding:0;
+  font:italic 1000 clamp(38px,9.5dvh,94px)/1 system-ui,sans-serif;letter-spacing:-.055em;
+  color:#ffe3a5;background:linear-gradient(#fff9db 4%,#ffe197 28%,#ffb326 49%,#a75a08 52%,#ffe69e 79%,#e8a028 95%);
+  background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  -webkit-text-stroke:1px #ffe6a0;text-shadow:none;
+  filter:drop-shadow(0 2px 1px #7c3f06) drop-shadow(0 4px 3px #000c);
+}
+#macho-day-overlay .mc-day-heading{font-size:clamp(32px,7.6dvh,76px)}
+#clearOverlay .clear-hero,#macho-day-overlay .mc-day-hero{
+  position:absolute;top:calc(var(--victory-h)*.14);left:50%;margin:0;
+  transform:translateX(-50%);height:calc(var(--victory-h)*.46);width:auto;max-width:95%;
+  object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 3px 4px #000b);
+  pointer-events:none;
+}
+#clearOverlay .clear-stars{
+  position:absolute;top:calc(var(--victory-h)*.585);left:0;right:0;
+  height:calc(var(--victory-h)*.099);margin:0;gap:2px;
+  align-items:flex-end;justify-content:center;z-index:2;
+}
+#clearOverlay .clear-star{
+  width:auto;height:82%;max-width:27%;margin:0;overflow:visible;
+}
+#clearOverlay .clear-star.center{height:100%;transform:none}
+#clearOverlay .clear-star.filled path{fill:#ffcb42;stroke:#fff3b5;stroke-width:4}
+#clearOverlay .clear-star.filled{
+  animation:victoryStar 1.6s ease-in-out infinite alternate;
+  filter:drop-shadow(0 2px 2px #6a3b00) drop-shadow(0 0 8px #ffbc20);
+}
+#clearOverlay .clear-star.empty{opacity:1;filter:drop-shadow(0 2px 1px #000a)}
+#clearOverlay .clear-star.empty path{fill:#182333;stroke:#b99a60;stroke-width:4}
+@keyframes victoryStar{from{filter:drop-shadow(0 2px 2px #6a3b00) drop-shadow(0 0 4px #ffbc20)}to{filter:drop-shadow(0 2px 2px #6a3b00) drop-shadow(0 0 12px #ffdd71)}}
+#clearOverlay .clear-metrics,#macho-day-overlay .mc-day-metrics{
+  position:absolute;top:calc(var(--victory-h)*.688);left:8px;right:8px;
+  height:calc(var(--victory-h)*.132);padding:5px 10px;
+  display:grid;grid-template-columns:37% 63%;align-items:center;
+  background:linear-gradient(135deg,#503917 0%,#fadd88 16%,#9b611a 32%,#f7d28b 54%,#724a1b 70%,#ffdd92 89%,#7b4f19);
+  clip-path:polygon(5% 0,95% 0,100% 20%,100% 80%,95% 100%,5% 100%,0 80%,0 20%);
+  isolation:isolate;
+}
+#clearOverlay .clear-metrics:before,#macho-day-overlay .mc-day-metrics:before{
+  content:"";position:absolute;inset:3px;z-index:-1;
+  background:linear-gradient(150deg,#293442,#111722 42%,#080d17 67%,#1b2e44);
+  clip-path:polygon(5% 0,95% 0,100% 20%,100% 80%,95% 100%,5% 100%,0 80%,0 20%);
+}
+#clearOverlay .clear-round,#clearOverlay .clear-time{
+  font-size:clamp(16px,3.8dvh,34px);font-weight:900;letter-spacing:0;line-height:1.14;
+  margin:0;color:#fff;text-shadow:0 2px 2px #000;
+}
+#clearOverlay .clear-time-block{border-left:1px solid #c59747;padding:2px 3px}
+#clearOverlay .clear-time-label{display:block;color:#ffe4b0;font-size:clamp(11px,2.05dvh,18px);font-weight:800}
+#clearOverlay .clear-time{font-variant-numeric:tabular-nums;font-size:clamp(23px,5.4dvh,48px);font-style:italic}
+#clearOverlay .clear-start-btn,#macho-day-overlay .mc-day-home{
+  position:absolute;top:calc(var(--victory-h)*.836);left:8px;right:8px;
+  width:calc(100% - 16px);max-width:none;height:calc(var(--victory-h)*.14);
+  display:flex;align-items:center;justify-content:center;margin:0;padding:0;
+  background:transparent url('./assets/start-champion.webp') center/100% 100% no-repeat;
+  border:0;border-radius:0;box-shadow:none;filter:drop-shadow(0 4px 4px #0009);
+  color:#241205;font:italic 1000 clamp(30px,6.7dvh,64px)/1 system-ui,sans-serif;
+  letter-spacing:.01em;text-shadow:0 1px 1px #ffe29c;
+}
+#clearOverlay .clear-start-btn:active,#macho-day-overlay .mc-day-home:active{
+  transform:translateY(2px) scale(.985);filter:brightness(.93);box-shadow:none;
+}
+#clearOverlay .clear-start-btn:focus-visible,#macho-day-overlay .mc-day-home:focus-visible{outline:3px solid #fff}
+#macho-day-overlay .mc-day-metrics{
+  top:calc(var(--victory-h)*.647);height:calc(var(--victory-h)*.174);
+  grid-template-columns:1fr;align-content:center;gap:3px;padding:8px 12px;
+}
+#macho-day-overlay .mc-day-main{color:#ffdb80;font-size:clamp(16px,3.1dvh,27px);line-height:1.25}
+#macho-day-overlay .mc-day-sub{color:#fff2dc;font-size:clamp(12px,1.9dvh,17px);line-height:1.35;margin:0}
+#macho-day-overlay .mc-day-home{font-size:clamp(24px,4.7dvh,42px)}
+.audio-credit{font-size:11px;line-height:1.5;color:#6a6256;text-align:center;margin:18px 0 0}
+.audio-credit a{color:#87521b}
+@media(min-aspect-ratio:3/4){
+  #clearOverlay .clear-card,#macho-day-overlay .mc-day-card{width:min(520px,calc(var(--victory-h)*.515))}
+}
+@media(prefers-reduced-motion:reduce){#clearOverlay .clear-star.filled{animation:none}}

@@ -95,7 +95,7 @@ function getCell(row, col){
 
 
 /* ===== 音声制御 ===== */
-const BGM_URL="https://otologic.jp/sounds/bgm/pre/GB-Fighting-B11-1(Stage7).mp3";
+const BGM_URL="https://otologic.jp/sounds/bgm/pre/tikara%20ga%20minagiru.mp3";
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
 let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
@@ -337,7 +337,7 @@ state.retryPhase = null;
     if(progress.day.completed){
       stopBgm();$('macho-day-title').textContent='きょうは ここまで！';
       $('macho-day-sub').textContent='また あしたね！';
-      $('macho-day-overlay').classList.add('open');return;
+      showDayOverlay();return;
     }
     navigate('#quiz');
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -458,7 +458,7 @@ function render(){
     $('avg-time').textContent=avg.toFixed(2);
     let s=avg<=2.7?3:avg<=3.3?2:avg<=3.8?1:0;
     $('star-line').textContent='★'.repeat(s)+'☆'.repeat(3-s);
-    $('clearTime').textContent=`1もん平均 ${avg.toFixed(2)}秒`;
+    $('clearTime').textContent=`${avg.toFixed(2)}秒`;
     document.querySelectorAll('.clear-star').forEach((el,i)=>{const filled=i===1?s>=2:i===0?s>=1:s>=3;el.classList.toggle('filled',filled);el.classList.toggle('empty',!filled)});
     $('clearOverlay').style.display='flex';
     const tones=s===3?[[523,200,'square',.14,0],[659,200,'square',.14,60],[784,300,'square',.14,120],[1046,360,'triangle',.16,230]]:[[392,180,'square',.10,0],[392,180,'square',.10,160],[440,240,'square',.12,340]];
@@ -998,7 +998,7 @@ function judgeIfReady(isCorrect){
     if(passed){title.textContent='つぎのステージに いこう！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。あした 次のステージ！`}
     else if(progress.level===7){title.textContent='きょうも がんばったね！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒。また あした！`}
     else{title.textContent='きょうの れんしゅう おわり！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。あしたも 同じステージ！`}
-    $('macho-day-overlay').classList.add('open');
+    showDayOverlay();
   }
   // 入力箇所に応じて十の位または一の位を25マスで確認する。
 
@@ -1087,7 +1087,12 @@ function judgeIfReady(isCorrect){
   helper.innerHTML='<div class="macho-helper-note">マスを みて もういちど！</div><div class="macho-helper-equation"><span id="macho-helper-formula"></span> <span id="macho-helper-value">□</span></div><div id="macho-helper-grid"></div>';
   quizTop.appendChild(helper);
   const dayOverlay=document.createElement('div');dayOverlay.id='macho-day-overlay';
-  dayOverlay.innerHTML='<div class="mc-day-card"><div class="mc-day-main" id="macho-day-title"></div><div class="mc-day-sub" id="macho-day-sub"></div><button class="mc-day-home" id="macho-day-home">ホームへ</button></div>';
+  dayOverlay.innerHTML='<div class="mc-day-card" role="group" aria-label="きょうのクリア"><div class="mc-day-heading">DAY CLEAR!</div><img class="mc-day-hero" src="./assets/hero-lv1.webp" alt="クリアしたマッチョ"><div class="mc-day-metrics"><div class="mc-day-main" id="macho-day-title"></div><div class="mc-day-sub" id="macho-day-sub"></div></div><button class="mc-day-home" id="macho-day-home">ホームへ</button></div>';
+  function showDayOverlay(){
+    const hero=dayOverlay.querySelector('.mc-day-hero');
+    if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
+    dayOverlay.classList.add('open');
+  }
   document.body.appendChild(dayOverlay);
   $('macho-day-home').addEventListener('click',goHome);
   $('macho-read-again')?.remove();
