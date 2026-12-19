@@ -136,6 +136,67 @@ async function prepareArenaMusic(){
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
 let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
+// Original victory fanfares; prepare asynchronously so START and BGM are unaffected.
+const VICTORY_FILES={normal:'./assets/clear-victory.mp3',champion:'./assets/clear-champion.mp3',day:'./assets/clear-day.mp3'};
+const victoryBuffers={};
+let victoryFetch=null,victoryDecode=null,victorySource=null,victoryTimer=0,victoryGeneration=0,victorySpeaking=false;
+const victoryFallbackNodes=new Set();
+function preloadVictoryAudio(){
+  if(!victoryFetch)victoryFetch=Promise.all(Object.entries(VICTORY_FILES).map(async ([kind,path])=>{
+    try{const response=await fetch(path);if(!response.ok)throw new Error('victory '+response.status);return [kind,await response.arrayBuffer()];}
+    catch(e){audioTrace('victory fetch error',kind);return [kind,null];}
+  }));
+  return victoryFetch;
+}
+function prepareVictoryBuffers(){
+  if(!audioCtx||victoryDecode)return;
+  const ctx=audioCtx;
+  victoryDecode=preloadVictoryAudio().then(parts=>Promise.all(parts.map(async ([kind,bytes])=>{
+    if(!bytes)return;
+    try{victoryBuffers[kind]=await ctx.decodeAudioData(bytes.slice(0));audioTrace('victory ready',kind);}
+    catch(e){audioTrace('victory decode error',kind);}
+  })));
+}
+function stopVictoryFeedback(){
+  victoryGeneration++;
+  clearTimeout(victoryTimer);victoryTimer=0;
+  if(victorySource){try{victorySource.stop();}catch(_){}victorySource=null;}
+  for(const node of victoryFallbackNodes){try{node.stop();}catch(_){}}
+  victoryFallbackNodes.clear();
+  if(victorySpeaking){victorySpeaking=false;cancelVoice();}
+}
+function playVictoryFeedback(kind,msgs){
+  stopVictoryFeedback();
+  if(document.hidden)return;
+  audioSessionSetup();ensureAudio();
+  const generation=victoryGeneration,resultToken=transitionToken;
+  let duration=0;
+  const buffer=victoryBuffers[kind];
+  if(audioCtx&&buffer){
+    try{
+      const ctx=audioCtx,source=ctx.createBufferSource(),gain=ctx.createGain();
+      source.buffer=buffer;gain.gain.value=.75;source.connect(gain).connect(ctx.destination);
+      source.onended=()=>{if(victorySource===source)victorySource=null;try{source.disconnect();gain.disconnect();}catch(_){}};
+      source.start();victorySource=source;duration=buffer.duration*1000;audioTrace('victory play',kind);
+    }catch(e){audioTrace('victory play error',kind);}
+  }
+  if(!duration){
+    const old=new Set(activeBeeps);
+    const tones=kind==='normal'?[[392,170,'triangle',.08,0],[440,170,'triangle',.08,160],[523,340,'triangle',.12,320]]:[[523,180,'triangle',.10,0],[659,180,'triangle',.10,130],[784,240,'triangle',.12,260],[1046,380,'triangle',.12,470]];
+    tones.forEach(args=>playBeep(...args));
+    for(const node of activeBeeps)if(!old.has(node))victoryFallbackNodes.add(node);
+    duration=kind==='normal'?660:850;audioTrace('victory fallback',kind);
+  }
+  // Leave the musical ending intact, then speak. Never interrupt a new set.
+  victoryTimer=setTimeout(()=>{
+    victoryTimer=0;victoryFallbackNodes.clear();
+    if(generation!==victoryGeneration||resultToken!==transitionToken||location.hash!=='#finish'||document.hidden)return;
+    victorySpeaking=true;
+    Promise.resolve(speakParts([{text:msgs[Math.floor(Math.random()*msgs.length)]}])).finally(()=>{
+      if(generation===victoryGeneration)victorySpeaking=false;
+    });
+  },duration+80);
+}
 const audioOptions=new URLSearchParams(location.search||'');
 const audioType=audioOptions.get('audio')==='transient'?'transient':'ambient';
 const audioDebug=audioOptions.get('audio-debug')==='1';
@@ -163,6 +224,7 @@ function installAudioDebug(){
 function ensureAudio(){
  if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;try{if(AC){audioCtx=new AC();audioCtx.addEventListener?.('statechange',()=>audioTrace('context statechange'));}}catch(_){}}
  if(audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed'&&!audioInterrupted())audioCtx.resume().catch(()=>{});
+ prepareVictoryBuffers();
 }
 function canPlayBgm(){return bgmWanted&&!document.hidden&&(state.starting||state.inGame||location.hash==='#quiz');}
 function prepareMedia(){
@@ -222,7 +284,7 @@ async function speakJa(text,rate=1.1){
  });
 }
 function warmupTTSOnce(){audioSessionSetup(true);prepareVoices().catch(()=>{});}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVictoryFeedback();cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
 document.addEventListener('pointerdown',()=>{if(canPlayBgm()){audioSessionSetup();resumeBgm();}},{passive:true});
 if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{audioTrace('session statechange');if(navigator.audioSession.state!=='interrupted'&&canPlayBgm())scheduleBgmRecovery();});
 
@@ -342,6 +404,7 @@ async function startFlow(kind){ // 'normal' | 'challenge'
   const now=Date.now();
   if(state.starting || state.inGame || now < state.startGuardUntil) return;
   if(!syncCanStart())return;
+  stopVictoryFeedback();
   state.starting=true;
   state.startGuardUntil=now+800;
   const epoch=++quizEpoch, originalAccount=syncAccount, originalPage=location.hash;
@@ -402,7 +465,7 @@ window.addEventListener('hashchange',()=>{render();});
 function render(){
   const page=location.hash||'#home';
   const overlay=$('clearOverlay');
-  if(overlay&&page!=='#finish')overlay.style.display='none';
+  if(page!=='#finish'){stopVictoryFeedback();if(overlay)overlay.style.display='none';}
   if(page!=='#quiz'){
     if(state.inGame||state.starting)quizEpoch++;
     state.inGame=false;
@@ -498,15 +561,9 @@ function render(){
     $('clearTime').textContent=`${avg.toFixed(2)}秒`;
     document.querySelectorAll('.clear-star').forEach((el,i)=>{const filled=i===1?s>=2:i===0?s>=1:s>=3;el.classList.toggle('filled',filled);el.classList.toggle('empty',!filled)});
     $('clearOverlay').style.display='flex';
-    const tones=s===3?[[523,200,'square',.14,0],[659,200,'square',.14,60],[784,300,'square',.14,120],[1046,360,'triangle',.16,230]]:[[392,180,'square',.10,0],[392,180,'square',.10,160],[440,240,'square',.12,340]];
-    tones.forEach(args=>playBeep(...args));
-    const msgs=['たいちゃん、てんさい！','やったー！ だいせいこう！','すっごい、しゅうちゅうりょく！','がんばり、ちゃんぴおん！','ひゃくてん、たいちゃん！','やっぱり、すごいね！','たしざんますたー！','たいちゃんの、かち！','できたね！ うれしいね！','ほめほめ、めだるー！','じしん、まんまん！ たいちゃん！','たいちゃん、てんさいたいむ！','かっこよすぎた〜！'];
-    const resultToken=transitionToken;
-    setTimeout(()=>{
-      // CLEARを離れて次のセットに進んだ後、以前の称賛音声を割り込ませない。
-      if(resultToken!==transitionToken||location.hash!=='#finish')return;
-      speakParts([{text:msgs[Math.floor(Math.random()*msgs.length)]}]);
-    },420);
+    const msgs=['たいちゃん、てんさい！','ナイスマッチョ！','あたまのきんにく、パワーアップ！','そのちょうしだ！ ナイスパワー！','すごいぞ！ のうみそマッチョ！','たいちゃん、パワーアップ！','ナイストレーニング！','おおっ、つよくなってきたな！','きょうも、いいきんトレだ！','きみは、たしざんチャンピオン！'];
+    const champion=['たいちゃん、てんさい！','さんつぼし！ ナイスマッチョ！','パワーぜんかい！ さいこうだ！','たいちゃん、チャンピオンだ！','おおっ！ あたまのきんにく、つよすぎるぞ！'];
+    playVictoryFeedback(s===3?'champion':'normal',s===3?champion:msgs);
   }
   function initUi(){
     const logs=$('page-logs');if(logs){logs.innerHTML='<h2 class=\"page-title\">RECORDS</h2><p class=\"mc-record-caption\">1セット7問。今日の記録は進行中も表示されます。</p><div class=\"row\"><button id=\"copy-logs\" class=\"btn\">記録をコピー</button></div><table class=\"log-table\" id=\"log-table\"><thead><tr><th>日付</th><th>問題数</th><th>レベル</th><th>セット</th><th>ヒント</th><th>結果</th><th>1問平均</th><th>ミス</th></tr></thead><tbody></tbody></table>';}
@@ -1016,7 +1073,7 @@ function judgeIfReady(isCorrect){
     progress.day.sets.push(progress.day.partial);progress.day.partial=[];progress.day.active=null;save();
     if(progress.day.sets.length>=PER_DAY){finishDay();return}
     const last=progress.day.sets.at(-1);const avg=last.reduce((s,x)=>s+x.ms,0)/last.length/1000;
-    // 元のCLEARデザインと音を使用
+    // 星の数に応じた勝利ファンファーレと称賛
     showPerformance(avg);
     if($('clearRound'))$('clearRound').textContent=`${progress.day.sets.length}かいめ`;
     navigate('#finish');render();
@@ -1036,6 +1093,7 @@ function judgeIfReady(isCorrect){
     else if(progress.level===7){title.textContent='きょうも がんばったね！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒。また あした！`}
     else{title.textContent='きょうの れんしゅう おわり！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。あしたも 同じステージ！`}
     showDayOverlay();
+    playVictoryFeedback('day',['ななじゅうもんクリア！ たいちゃん、ナイストレーニング！','きょうのトレーニング、コンプリート！ ナイスマッチョ！','たいちゃん、てんさい！ きょうもパワーアップしたぞ！']);
   }
   // 入力箇所に応じて十の位または一の位を25マスで確認する。
 
@@ -1466,6 +1524,7 @@ initUi();reconcile();
 if(!location.hash)location.hash='#home';
 render();updateHome();
 prepareArenaMusic();
+preloadVictoryAudio();
 syncInit();
 window.machoPatchStatus=()=>({
   level:progress.level,sub:progress.sub,date:progress.day.date,
