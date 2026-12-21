@@ -375,10 +375,11 @@ function questionSpeech(q){
   ];
   if(!session || session.level===1)return parts;
   const v=vals(),r=roundNow();
-  if(r===1)parts.push({text:`まず${v.ta}`});
-  if(r===2)parts.push(
+  if(r<=2&&session.step===0)parts.push(
     {text:String(v.ta)},{text:'たす'},{text:String(v.tb)},{text:'わ？'}
   );
+  else if(r<=2&&session.step===1)parts.push({text:String(v.oa)},{text:'たす'},{text:String(v.ob)},{text:'わ？'});
+  else if(r<=2&&session.step===2)parts.push({text:String(v.ts),glow:0},{text:'たす'},{text:String(v.os),glow:1},{text:'わ？'});
   return parts;
 }
 
@@ -780,7 +781,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   function roundNow(){return session.plan[session.setIdx].round}
   function question(){return session.plan[session.setIdx].items[session.qIdx]}
   function vals(){const q=question(),ta=Math.floor(q.a/10)*10,tb=Math.floor(q.b/10)*10;return {a:q.a,b:q.b,ta,tb,ts:ta+tb,oa:q.a%10,ob:q.b%10,os:q.a%10+q.b%10,sum:q.a+q.b}}
-  function answers(){const v=vals(),r=roundNow();if(session.level===1||r===6)return [v.sum];if(r===1)return [v.ta,v.tb,v.ts,v.oa,v.ob,v.os,v.sum];return [v.ts,v.os,v.sum]}
+  function answers(){const v=vals(),r=roundNow();if(session.level===1||r===6)return [v.sum];return [v.ts,v.os,v.sum]}
   function timeNow(){return elapsed+(ticking?performance.now()-clockAt:0)}
   function pause(){if(ticking){elapsed+=performance.now()-clockAt;ticking=false}}
   function resume(){if(!ticking){clockAt=performance.now();ticking=true}}
@@ -842,15 +843,15 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     if(session.level===1){
       html=`<div class="mc-topspace"></div><div class="mc-line mc-question">${term(v.a,false,{top:r===1})}${plus}${term(v.b,false,{top:r===1})}${eq}${term(v.sum,true,{step:0,top:r===1})}</div>`;
     }else if(r<=4){
-      function row(a,b,s,offset,lastIndex){
-        const input=r===1,gray=r===3,hide=r===4;
-        return `<div class="mc-line mc-work${gray?' gray':''}${hide?' hide-terms':''}">`+
-          term(a,input,{step:offset,art:input})+plus+term(b,input,{step:offset+1,art:input})+eq+
-          term(s,true,{step:input?offset+2:lastIndex,art:input,sumPlus:s===v.os})+`</div>`;
-      }
-      html=`<div class="mc-topspace"></div><div class="mc-line mc-question">${term(v.a,false,{top:r===1})}${plus}${term(v.b,false,{top:r===1})}${eq}<div></div></div>`+
-        row(v.ta,v.tb,v.ts,0,0)+row(v.oa,v.ob,v.os,3,1)+`<div class="mc-rule"></div>`+
-        `<div class="mc-result">${term(v.sum,true,{step:r===1?6:2})}</div>`;
+      const part=(a,b,sum,step)=>`<div class="mc-horizontal-part">
+        <div class="mc-horizontal-art">${r===1?blocks(sum):''}</div>
+        <div class="mc-horizontal-hint${r===3?' gray':''}${r===4?' invisible':''}">${a}＋${b}</div>
+        ${term(sum,true,{step})}</div>`;
+      html=`<div class="mc-horizontal">
+        <div class="mc-horizontal-question">${v.a}＋${v.b}＝</div>
+        ${part(v.ta,v.tb,v.ts,0)}${plus}
+        ${part(v.oa,v.ob,v.os,1)}${eq}${term(v.sum,true,{step:2})}
+      </div>`;
     }else if(r===5){
       html=`<div class="mc-line mc-stack"><div></div><div></div><div></div><div></div>${term(v.ts,true,{step:0})}</div>`+
         `<div class="mc-line mc-stack"><div></div><div></div><div></div><div></div>${term(v.os,true,{step:1,sumPlus:true})}</div>`+
@@ -879,7 +880,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
         spans[j].classList.toggle('blank',!c);
       }
     });
-    if(roundNow()===4&&session.step>=1)root.querySelector('.mc-sum-plus')?.classList.add('show');
+
   }
   function setMeta(){
     $('level-indicator').textContent='';
@@ -906,7 +907,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     if(!session||progress.day?.completed||session.qIdx>=PER_SET||session.setIdx!==progress.day.sets.length||session.qIdx!==progress.day.partial.length)return;
     // Reopening an unfinished tutorial must not be mistaken for resuming a calculation.
     if(state.current?.kind==='tutorial'||(!state.current&&state.questions?.[0]?.kind==='tutorial'))return;
-    progress.day.active={step:session.step,typed:session.typed,miss:session.miss,helper:session.helper,helperText:session.helperText||'',helperTasks:session.helperTasks||[],helperIndex:session.helperIndex||0,elapsedMs:Math.round(timeNow())};
+    progress.day.active={inputLayout:3,step:session.step,typed:session.typed,miss:session.miss,helper:session.helper,helperText:session.helperText||'',helperTasks:session.helperTasks||[],helperIndex:session.helperIndex||0,elapsedMs:Math.round(timeNow())};
     save();
   }
   function scheduleSaveActive(){
@@ -920,7 +921,17 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     reconcile();
     session={level:progress.level,sub:progress.sub,plan:progress.day.plan,setIdx:progress.day.sets.length,
       qIdx:progress.day.partial.length,step:0,typed:'',miss:false,helper:false,helperText:'',helperTasks:[],helperIndex:0,restoring:false};
-    if(progress.day.active){Object.assign(session,progress.day.active);session.restoring=true;}
+    if(progress.day.active){
+      const active=progress.day.active;
+      Object.assign(session,active);
+      // 旧7入力→新3入力。完了済みの合計・補習・経過時間は維持する。
+      if(session.level>=2&&session.level<=6&&roundNow()===1&&active.inputLayout!==3){
+        const old=Number(active.step)||0;
+        session.step=old<=2?0:old<=5?1:2;
+        if(![2,5,6].includes(old))session.typed='';
+      }
+      session.restoring=true;
+    }
   }
 
 // 途中式だけを追加で読み上げる（問題の最初はpresentWithTTS）
@@ -928,17 +939,11 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     if(!session||session.helper)return;
     const v=vals(),r=roundNow(),i=session.step,last=i===answers().length-1;
     if(session.level===1)return; // 初回は引き算原本の presentWithTTS を使う
-    if(r<=4&&last){
-      speakParts([{text:String(v.ts),glow:r===1?2:0},{text:'たす',plus:true},{text:String(v.os),glow:r===1?5:1},{text:'わ？'}]);return;
+    if(r<=2&&last){
+      speakParts([{text:String(v.ts),glow:0},{text:'たす'},{text:String(v.os),glow:1},{text:'わ？'}]);return;
     }
-    const questionParts=[{text:String(v.a)},{text:'たす'},{text:String(v.b)},{text:'わ？'}];
-    if(r===1){
-      if(i===0)speakParts([...questionParts,{text:`まず${v.ta}`}]);
-      else {const p=[null,`たす${v.tb}`,'わ？',`つぎは${v.oa}`,`たす${v.ob}`,'わ？'];speakParts([{text:p[i]}]);}
-    }else if(r===2){
-      if(i===0)speakParts([...questionParts,{text:String(v.ta)},{text:'たす'},{text:String(v.tb)},{text:'わ？'}]);
-      else if(i===1)speakParts([{text:String(v.oa)},{text:'たす'},{text:String(v.ob)},{text:'わ？'}]);
-    }else if(i===0)speakParts(questionParts);
+    if(r<=2&&i===1)speakParts([{text:String(v.oa)},{text:'たす'},{text:String(v.ob)},{text:'わ？'}]);
+    else if(i===0)speakParts(questionSpeech(question()));
   }
 
 /* チュートリアルを「最初の出題項目」として同じ問題配列に挿入。 */
@@ -1109,8 +1114,7 @@ function judgeIfReady(isCorrect){
     const ones={a:v.oa,b:v.ob,place:'ones'};
     if(session.level===1)return [tens];
     if(r===6)return [tens,ones].filter(t=>t.a+t.b>0);
-    if(r===1){if(i<=2)return [tens];if(i<=5)return [ones];return [tens,ones].filter(t=>t.a+t.b>0)}
-    if(r>=2&&r<=5){if(i===0)return [tens];if(i===1)return [ones];return [tens,ones].filter(t=>t.a+t.b>0)}
+    if(r>=1&&r<=5){if(i===0)return [tens];if(i===1)return [ones];return [tens,ones].filter(t=>t.a+t.b>0)}
     return [];
   }
   function dots(a,b){
@@ -1149,7 +1153,7 @@ function judgeIfReady(isCorrect){
     if(next!==target)return;
     if(session.helperIndex+1<session.helperTasks.length){session.helperIndex++;session.helperText='';showHelpTask();return}
     const r=roundNow();
-    const sameAnswer=session.level!==1&&r!==6&&(r===1?[2,5].includes(session.step):[0,1].includes(session.step));
+    const sameAnswer=session.level!==1&&r!==6&&[0,1].includes(session.step);
     session.helper=false;session.helperTasks=[];session.helperIndex=0;session.helperText='';session.typed='';
     if(sameAnswer)session.step++;
     display();normalView();saveActive();resume();
@@ -1205,6 +1209,7 @@ function judgeIfReady(isCorrect){
     <div class="macho-tutorial-shell">
       <div class="macho-tutorial-heading" id="macho-tutorial-level"></div>
       <svg id="macho-tutorial-svg" viewBox="0 0 620 462" role="img" aria-label="まとまりで計算するアニメーション"></svg>
+      <div id="macho-tutorial-summary" class="macho-tutorial-summary" hidden></div>
       <p id="macho-tutorial-caption" class="macho-tutorial-caption" hidden></p>
       <button type="button" id="macho-tutorial-voice-retry" class="macho-tutorial-voice-retry" hidden>音声つきで もういちど</button>
       <div id="macho-tutorial-actions" class="macho-tutorial-actions">
@@ -1503,6 +1508,7 @@ function judgeIfReady(isCorrect){
     tutorialCaption.hidden=true;tutorialVoiceRetry.hidden=true;
     tutorialButtons.classList.remove('ready');
     tutorialCanvas.replaceChildren();
+    $('macho-tutorial-summary').hidden=true;
     try{
       const pos=tsetup(lv);
       if(id!==state.ttsToken)return;
@@ -1516,6 +1522,12 @@ function judgeIfReady(isCorrect){
     }
     if(id!==tutorialRun||id!==state.ttsToken)return;
     tutorialVoiceRetry.hidden=true;
+    if(lv>=2){
+      const [a,b]=TUTORIAL_SAMPLES[lv],ta=Math.floor(a/10)*10,tb=Math.floor(b/10)*10,oa=a%10,ob=b%10;
+      const summary=$('macho-tutorial-summary');
+      summary.innerHTML=`<div class="mc-horizontal"><div class="mc-horizontal-question">${a}＋${b}＝</div><div class="mc-horizontal-part"><div class="mc-horizontal-hint">${ta}＋${tb}</div><div class="mc-tutorial-result">${ta+tb}</div></div><div class="mc-op">＋</div><div class="mc-horizontal-part"><div class="mc-horizontal-hint">${oa}＋${ob}</div><div class="mc-tutorial-result">${oa+ob}</div></div><div class="mc-op">＝</div><div class="mc-tutorial-result">${a+b}</div></div>`;
+      summary.hidden=false;
+    }
     tutorialButtons.classList.add('ready');
   }
 
