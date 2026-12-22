@@ -14,7 +14,7 @@
   <title>たしざんマッチョ</title>
   <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
   <link rel="stylesheet" href="./style.css?v=8">
-  <script src="./script.js?v=10" defer></script>
+  <script src="./script.js?v=11" defer></script>
 </head>
 <body>
 <header class="top-ui">
@@ -55,7 +55,7 @@
           <span class="lv-num" id="home-lv">1</span>
         </div>
         <div class="card-details">
-          <div class="card-next" id="home-next">LEVEL 1-C</div>
+          <div class="card-next" id="home-next">暗算</div>
           <div class="card-count" id="home-count">1かいめ</div>
           <div class="card-daily" id="home-daily">まいにち 7もん × 10</div>
         </div>
@@ -129,21 +129,21 @@
       <div class="mc-settings">
         <label for="macho-setting-stage">きょう はじめる ステージ</label>
         <select id="macho-setting-stage">
-          <option value="1-C">LEVEL 1-C</option>
-          <option value="2-A">LEVEL 2-A</option>
-          <option value="2-C">LEVEL 2-C</option>
-          <option value="3-A">LEVEL 3-A</option>
-          <option value="3-C">LEVEL 3-C</option>
-          <option value="4-A">LEVEL 4-A</option>
-          <option value="4-C">LEVEL 4-C</option>
-          <option value="5-A">LEVEL 5-A</option>
-          <option value="5-C">LEVEL 5-C</option>
-          <option value="6-A">LEVEL 6-A</option>
-          <option value="6-C">LEVEL 6-C</option>
-          <option value="7-A">LEVEL 7-A</option>
-          <option value="7-C">LEVEL 7-C</option>
-          <option value="8-A">LEVEL 8-A</option>
-          <option value="8-C">LEVEL 8-C</option>
+          <option value="1-C">LEVEL 1 暗算</option>
+          <option value="2-A">LEVEL 2 途中式</option>
+          <option value="2-C">LEVEL 2 暗算</option>
+          <option value="3-A">LEVEL 3 途中式</option>
+          <option value="3-C">LEVEL 3 暗算</option>
+          <option value="4-A">LEVEL 4 途中式</option>
+          <option value="4-C">LEVEL 4 暗算</option>
+          <option value="5-A">LEVEL 5 途中式</option>
+          <option value="5-C">LEVEL 5 暗算</option>
+          <option value="6-A">LEVEL 6 途中式</option>
+          <option value="6-C">LEVEL 6 暗算</option>
+          <option value="7-A">LEVEL 7 途中式</option>
+          <option value="7-C">LEVEL 7 暗算</option>
+          <option value="8-A">LEVEL 8 途中式</option>
+          <option value="8-C">LEVEL 8 暗算</option>
           <option value="9-F">暗算編</option>
         </select>
         <button type="button" class="btn" id="macho-setting-save">このステージから はじめる</button>
@@ -153,22 +153,22 @@
         <h3>あそびかた・すすみかた</h3>
         <p><b>1セット7問・1日10セット（70問）</b>。7問すべてミスなし・制限時間以内なら合格です。</p>
         <p>各ステージで合格セットが5回たまると、当日中でも次に進みます。合格回数は翌日にも引き継ぎ、不合格で減ることはありません。時間を超えても最後まで解けます。</p>
-        <p>レベルごとのチュートリアルでは音声とタイルで解き方を説明します。Aは自分で分解して3つの四角に入力、Cは暗算で答えだけを入力します。</p>
+        <p>レベルごとのチュートリアルでは音声とタイルで解き方を説明します。途中式では自分で分解して3つの四角に入力し、暗算では答えだけを入力します。</p>
         <h3>レベルと1問の制限時間</h3>
         <dl class="mc-level-guide">
-          <dt>Lv.1</dt><dd>10の倍数：30＋40 / C 2秒</dd>
-          <dt>Lv.2</dt><dd>一の位が片方0：20＋11 / A 5秒・C 3秒</dd>
-          <dt>Lv.3</dt><dd>繰り上がりなし：43＋15 / A 6.5秒・C 4秒</dd>
-          <dt>Lv.4</dt><dd>2桁＋1桁（繰り上がり）：67＋8 / A 5.5秒・C 3秒</dd>
-          <dt>Lv.5</dt><dd>一の位の繰り上がり：38＋15 / A 7秒・C 4秒</dd>
-          <dt>Lv.6</dt><dd>十の位の繰り上がり：73＋45 / A 6.5秒・C 4秒</dd>
-          <dt>Lv.7</dt><dd>両方の繰り上がり：78＋65 / A 7秒・C 4秒</dd>
-          <dt>Lv.8</dt><dd>3桁＋2桁：235＋81 / A 8.5秒・C 5秒</dd>
+          <dt>Lv.1</dt><dd>10の倍数：30＋40 ／ 暗算 2秒</dd>
+          <dt>Lv.2</dt><dd>一の位が片方0：20＋11 ／ 途中式 5秒・暗算 3秒</dd>
+          <dt>Lv.3</dt><dd>繰り上がりなし：43＋15 ／ 途中式 6.5秒・暗算 4秒</dd>
+          <dt>Lv.4</dt><dd>2桁＋1桁（繰り上がり）：67＋8 ／ 途中式 5.5秒・暗算 3秒</dd>
+          <dt>Lv.5</dt><dd>一の位の繰り上がり：38＋15 ／ 途中式 7秒・暗算 4秒</dd>
+          <dt>Lv.6</dt><dd>十の位の繰り上がり：73＋45 ／ 途中式 6.5秒・暗算 4秒</dd>
+          <dt>Lv.7</dt><dd>両方の繰り上がり：78＋65 ／ 途中式 7秒・暗算 4秒</dd>
+          <dt>Lv.8</dt><dd>3桁＋2桁：235＋81 ／ 途中式 8.5秒・暗算 5秒</dd>
         </dl>
-        <p>全ステージクリア後は全レベル混合の暗算編。Aで3秒入力が止まると計算する桁が光ります。</p>
+        <p>全ステージクリア後は全レベル混合の暗算編。途中式で3秒入力が止まると計算する桁が光ります。</p>
         <h3>操作・補習・設定</h3>
         <p>数字ボタンで答えを入力し、⌫で1文字戻します。間違えたときはマスやタイルで解き直します。</p>
-        <p>チュートリアル中はBGMを止め、問題に進むと再開します。通常問題では補助式・途中式の読み上げはありません。</p>
+        <p>チュートリアル中はBGMを止め、問題に進むと再開します。通常問題と補習では読み上げを行わず、通常問題では補助式も表示しません。クリア時の応援音声と効果音はそのままです。</p>
         <p>SETTINGSでステージを変更すると今日のセット数と選択ステージの合格数がリセットされます。過去の記録は残ります。</p>
       </section>
       <p class="audio-credit">BGM「<a href="https://opentracks.com/bgm/detail/5612" target="_blank" rel="noopener noreferrer">Electric Highway</a>」：チョコミント / OpenTracks（ゲーム用変換済み）。効果音・予備BGM：<a href="https://otologic.jp/" target="_blank" rel="noopener noreferrer">OtoLogic</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>）</p>

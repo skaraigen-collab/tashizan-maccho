@@ -339,14 +339,6 @@ function setStarCount(count){
   });
 }
 
-// 引き算ザムライ原本: numJa
-function numJa(n){
-  const map=[
-    "れい","いち","に","さん","よん","ご","ろく","なな","はち","きゅう","じゅう",
-    "じゅういち","じゅうに","じゅうさん","じゅうよん","じゅうご","じゅうろく","じゅうなな","じゅうはち","じゅうきゅう","にじゅう"
-  ];
-  return (n>=0&&n<=20)?map[n]:String(n);
-}
 
 /* 引き算ザムライの presentWithTTS を唯一の読み上げ入口にする。
    問題データの kind で表示内容を変えるだけで、音声再生は共通。 */
@@ -357,7 +349,9 @@ async function presentWithTTS(q, token){
       await tplay(q.level,token,q.replay!==true);
       return;
     }
-    const parts=q.kind==='speech' ? q.parts : questionSpeech(q);
+    // 通常問題・補習では読み上げない。チュートリアルとクリア時の応援のみ。
+    if(q.kind!=='speech')return;
+    const parts=q.parts;
     for(const part of parts){
       if(!alive())return;
       document.querySelectorAll('.mc-term.flash').forEach(el=>el.classList.remove('flash'));
@@ -370,9 +364,7 @@ async function presentWithTTS(q, token){
     if(alive())document.querySelectorAll('.mc-term.flash').forEach(el=>el.classList.remove('flash'));
   }catch{}
 }
-function questionSpeech(q){
-  return [{text:numJa(q.a)},{text:'たす'},{text:numJa(q.b)},{text:'わ？'}];
-}
+
 
 /* 引き算原本 buildMiniPad の onclick 方式を維持。入力先のみ足し算へ。 */
 function buildMiniPad(){
@@ -500,7 +492,7 @@ function render(){
     if(!match)return;
     const lv=Number(match[1]),sub=match[2];
     if(!validStage(lv,sub))return;
-    if(!confirm(`きょうの学習をレベル${lv}-${sub}から始めますか？\n今日の途中経過はリセットされます（過去の記録には保存します）。選択したステージの合格回数は0から始まります。`))return;
+    if(!confirm(`きょうの学習を${lv===9?'暗算編':`レベル${lv} ${modeLabel(sub)}`}から始めますか？\n今日の途中経過はリセットされます（過去の記録には保存します）。選択したステージの合格回数は0から始まります。`))return;
     transitionToken++;cancelVoice();pause();discardScheduledSave();session=null;stopBgm();
     archiveDay(progress.day);progress.level=lv;progress.sub=sub;progress.passes[stageKey(lv,sub)]=0;progress.tutorialSeen=progress.tutorialSeen.filter(x=>x!==lv);progress.day=null;
     reconcile();renderSettings();navigate('#home');
@@ -511,13 +503,13 @@ function render(){
       d.sets.forEach((items,i)=>{
         const meta=d.plan?.[i]||{}, legacy=!!meta.legacy;
         const sum=items.reduce((a,x)=>a+(x.ms||0),0);
-        rows.push({date:d.date,level:meta.level??progress.level,sub:meta.sub??progress.sub,legacy,set:i+1,round:legacy?'旧':(meta.sub||progress.sub),count:items.length,
+        rows.push({date:d.date,level:meta.level??progress.level,sub:meta.sub??progress.sub,legacy,set:i+1,round:legacy?'旧':modeLabel(meta.sub||progress.sub),count:items.length,
           avg:items.length?sum/items.length:0,miss:items.filter(x=>x.miss).length,status:meta.passed===true?'合格':meta.passed===false?'未達成':'今日・完了'});
       });
       if(d.partial?.length){
         const items=d.partial,meta=d.plan?.[d.sets.length]||{};
         rows.push({date:d.date,level:meta.level??progress.level,sub:meta.sub??progress.sub,legacy:!!meta.legacy,set:d.sets.length+1,
-          round:meta.sub||progress.sub,count:items.length,avg:items.reduce((a,x)=>a+(x.ms||0),0)/items.length,
+          round:meta.legacy?'旧':modeLabel(meta.sub||progress.sub),count:items.length,avg:items.reduce((a,x)=>a+(x.ms||0),0)/items.length,
           miss:items.filter(x=>x.miss).length,status:'今日・途中'});
       }
     }
@@ -528,7 +520,7 @@ function render(){
     }
     return rows;
   }
-  function recordLevel(x){return x.legacy?(x.level===7?'旧暗算':`旧Lv.${x.level}-${x.sub}`):(x.level===9?'暗算編':`Lv.${x.level}-${x.sub}`)}
+  function recordLevel(x){return x.legacy?(x.level===7?'旧暗算編':`旧Lv.${x.level} ${modeLabel(x.sub)}`):(x.level===9?'暗算編':`Lv.${x.level} ${modeLabel(x.sub)}`)}
   function renderLogs(){
     const tbody=document.querySelector('#log-table tbody');
     if(!tbody)return;
@@ -565,7 +557,7 @@ function render(){
     playVictoryFeedback(s===3?'champion':'normal',s===3?champion:msgs);
   }
   function initUi(){
-    const logs=$('page-logs');if(logs){logs.innerHTML='<h2 class=\"page-title\">RECORDS</h2><p class=\"mc-record-caption\">1セット7問。今日の記録は進行中も表示されます。</p><div class=\"row\"><button id=\"copy-logs\" class=\"btn\">記録をコピー</button></div><table class=\"log-table\" id=\"log-table\"><thead><tr><th>日付</th><th>問題数</th><th>レベル</th><th>セット</th><th>ヒント</th><th>結果</th><th>1問平均</th><th>ミス</th></tr></thead><tbody></tbody></table>';}
+    const logs=$('page-logs');if(logs){logs.innerHTML='<h2 class=\"page-title\">RECORDS</h2><p class=\"mc-record-caption\">1セット7問。今日の記録は進行中も表示されます。</p><div class=\"row\"><button id=\"copy-logs\" class=\"btn\">記録をコピー</button></div><table class=\"log-table\" id=\"log-table\"><thead><tr><th>日付</th><th>問題数</th><th>レベル</th><th>セット</th><th>形式</th><th>結果</th><th>1問平均</th><th>ミス</th></tr></thead><tbody></tbody></table>';}
     const wrong=$('page-wrong');if(wrong){wrong.innerHTML='<h2 class=\"page-title\">MISTAKES</h2><ul id=\"wrong-list\"></ul>';}
     // SETTINGSのHTMLは「遊び方の詳しい説明」を含む最新版を使う。
     // innerHTMLで丸ごと上書きすると説明が消えるため、イベントだけ登録する。
@@ -812,7 +804,8 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
       if(!syncAccount||syncAccount.ready)save();
     }else if(changed&&(!syncAccount||syncAccount.ready))save();
   }
-  function stageLabel(){return progress.level===9?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`}
+  function modeLabel(sub){return ({A:'途中式',B:'入力方式',C:'暗算',F:'暗算編'})[sub]||'—'}
+  function stageLabel(){return progress.level===9?'暗算編':`LEVEL ${progress.level} ${modeLabel(progress.sub)}`}
   function roundNow(){return session.plan[session.setIdx].round}
   function question(){return session.plan[session.setIdx].items[session.qIdx]}
   function splitValues(a,b){const ta=Math.floor(a/10)*10,tb=Math.floor(b/10)*10;return {a,b,ta,tb,ts:ta+tb,oa:a%10,ob:b%10,os:a%10+b%10,sum:a+b}}
@@ -955,7 +948,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     if(progress.day.active){Object.assign(session,progress.day.active);session.restoring=true;}
   }
 
-// 途中式だけを追加で読み上げる（問題の最初はpresentWithTTS）
+// 途中式のヒントは点灯のみ（読み上げなし）
   function sayStep(){scheduleHint();}
 
 /* チュートリアルを「最初の出題項目」として同じ問題配列に挿入。 */
@@ -1028,8 +1021,7 @@ function nextQuestion(){
   session.restoring=false;
   if(hadHelp){openHelp(true);return;}
   state.qStart=performance.now();
-  // 原本と同じ: 出題処理は読み上げの完了を待たない。
-  presentWithTTS(state.current,token);
+  // 通常問題は表示と同時に解答開始。読み上げは行わない。
 }
 // 足し算マッチョから移植: 数字入力・補習遷移
   function markWrong(){
@@ -1153,7 +1145,7 @@ function judgeIfReady(isCorrect){
       const svg=grid.querySelector('svg');tileGroup(svg,task.a,55,47);tileGroup(svg,task.b,185,47);
       tsvg('text',{x:120,y:53,'font-size':22,'text-anchor':'middle',fill:'#1d2939'},svg).textContent='＋';
     }else grid.innerHTML=dots(task.a,task.b);
-    helperView();saveActive();speakParts([{text:`${task.a}たす${task.b}わ？`}]);
+    helperView();saveActive();
   }
   function openHelp(restoring=false,tasks=[]){
     pause();cancelVoice();session.helper=true;
@@ -1198,7 +1190,7 @@ function judgeIfReady(isCorrect){
     if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
     $('home-lv').textContent=progress.level===9?'MAX':String(progress.level);
     $('home-lv').classList.toggle('is-max',progress.level===9);
-    $('home-next').textContent=progress.level===9?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`;
+    $('home-next').textContent=modeLabel(progress.sub);
     const daily=$('home-daily');if(daily){daily.hidden=false;daily.textContent=progress.level===9?'まいにち 7もん × 10':`合格 ${stagePasses()}/5`;}
     const count=progress.day.sets.length;
     $('home-count').textContent=progress.day.completed?'きょうは クリア！':`${Math.min(count+1,10)}かいめ`;
