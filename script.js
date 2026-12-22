@@ -1,11 +1,9 @@
-/* たしざんマッチョ：引き算ザムライ方式への出題処理統一版（2026-11-20）
-   出題: startFlow → countdownRun → nextQuestion → presentWithTTS
-   チュートリアルは出題配列の最初の1項目として扱う。
-   BGM・SE・TTSはambient対応・BGM自動復帰版。
-   HTML/CSS・セーブキー・学習仕様は足し算マッチョ版を保持。 */
+/* たしざんマッチョ
+   学習計画・進級・保存・同期と、横式／チュートリアルの描画を管理。
+   通常問題は無音（BGM・効果音のみ）、音声合成は説明とクリア演出専用。 */
 'use strict';
 const $ = id=>document.getElementById(id);
-// 足し算マッチョから移植: HERO_IMAGES
+// キャラクター画像
   const HERO_IMAGES = {
     1: './assets/hero-lv1.webp',
     2: './assets/hero-lv2.webp',
@@ -15,84 +13,13 @@ const $ = id=>document.getElementById(id);
     6: './assets/hero-lv6.webp',
   };
 
-// 引き算ザムライ原本: 元のstate、sleep
-/* ===== 状態 ===== */
-let state = {
-  selLevel: 1,
-  selSubLevel: '1-1',
-  selSubLevel10: '10-1',
-  lists: {},
-  wrong: [],
-  questions: [],
-  idx: 0,
-  wrongCnt: 0,
-  current: null,
-  input: "",
-  qStart: 0,
-  times: [],
-  inGame: false,
-  starting: false,
-  startGuardUntil: 0,
-  ttsToken: 0,
-  ttsWarmed: false,
-  justJudged: false,
-  l13Base: '12',
-  sessionMeta: null,
-  jpVoice: null,
-  levelDotsOn: true,
-
-  challengeMode: 'normal',   // normal / super / special / strong
-  lastFlowKind: 'challenge',
-  specialPlan: [],
-strongMin: '1-1',          // ★ v06
-retryPhase: null           // null / 'dots' / 'none'
+/* ===== 画面・出題状態 ===== */
+const state={
+  questions:[],idx:0,current:null,inGame:false,starting:false,
+  startGuardUntil:0,ttsToken:0,justJudged:false,countingDown:false
 };
-
-/* ===== ユーティリティ ===== */
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-
-// 引き算ザムライ原本: navigate
-function navigate(hash){ location.hash = hash; }
-
-// 引き算ザムライ原本: 5x5グリッド
-/* ===== 5×5グリッド準備 ===== */
-const ROW_COUNT = 5;
-const COL_COUNT = 5;
-
-const orderIdx = [];
-for(let r=4;r>=0;r--){
-  for(let c=0;c<5;c++){
-    orderIdx.push(r*5+c);
-  }
-}
-
-function buildGrid(){
-  const host = document.getElementById('grid25');
-  if(!host) return;
-  host.innerHTML = '';
-  for(let row=ROW_COUNT; row>=1; row--){
-    for(let col=0; col<COL_COUNT; col++){
-      const d = document.createElement('div');
-      d.className = 'cell';
-      d.dataset.row = row;
-      d.dataset.col = col;
-      host.appendChild(d);
-    }
-  }
-}
-function resetGrid(){
-  const host = document.getElementById('grid25');
-  if(!host) return;
-  host.querySelectorAll('.cell').forEach(c=> c.innerHTML='');
-}
-function getCell(row, col){
-  const host = document.getElementById('grid25');
-  if(!host) return null;
-  const displayRowFromTop = ROW_COUNT - row;
-  const index = displayRowFromTop * COL_COUNT + col;
-  return host.children[index] || null;
-}
-
+const START_BUTTON_IDS=['btn-start','btn-restart','restartBtn'];
+function navigate(hash){location.hash=hash;}
 
 /* ===== 音声制御 ===== */
 // Electric Highway (チョコミント / OpenTracks). Packaged as game-only data.
@@ -104,7 +31,7 @@ const BGM_PARTS=["./assets/arena-music-1.dat", "./assets/arena-music-2.dat", "./
 const BGM_KEY="5ljqDe3awuTmLUCm/kiVOw==";
 const BGM_IV="L4P1PprhOXN7C7iM";
 async function prepareArenaMusic(){
-  const starts=['btn-start','btn-restart','restartBtn'].map($).filter(Boolean);
+  const starts=START_BUTTON_IDS.map($).filter(Boolean);
   const enabled=starts.filter(b=>!b.disabled);
   const text=$('btn-start')?.querySelector('.start-text');
   const label=text?.textContent;
@@ -137,7 +64,9 @@ async function prepareArenaMusic(){
 }
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
 let tutorialAudio=false;
-let bgmAudio=null,bgmGain=null,bgmSource=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
+let bgmAudio=null,bgmGain=null,bgmSource=null,correctSeAudio=null,audioCtx=null;
+let bgmWanted=false,bgmPending=null,bgmRetry=0;
+let speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
 // Original victory fanfares; prepare asynchronously so START and BGM are unaffected.
 const VICTORY_FILES={normal:'./assets/clear-victory.mp3',champion:'./assets/clear-champion.mp3',day:'./assets/clear-day.mp3'};
@@ -195,7 +124,7 @@ function playVictoryFeedback(kind,msgs){
     victoryTimer=0;victoryFallbackNodes.clear();
     if(generation!==victoryGeneration||resultToken!==transitionToken||location.hash!=='#finish'||document.hidden)return;
     victorySpeaking=true;
-    Promise.resolve(speakParts([{text:msgs[Math.floor(Math.random()*msgs.length)]}])).finally(()=>{
+    Promise.resolve(speakVictory(msgs[Math.floor(Math.random()*msgs.length)])).finally(()=>{
       if(generation===victoryGeneration)victorySpeaking=false;
     });
   },duration+80);
@@ -252,7 +181,7 @@ function prepareMedia(){
 }
 function resumeBgm(){
  if(!canPlayBgm()||audioInterrupted()||!bgmAudio||!bgmAudio.paused||bgmPending)return;
- audioSessionSetup();if(bgmGain)ensureAudio();audioTrace('BGM play request');
+ audioSessionSetup();if(bgmSource&&bgmGain)ensureAudio();audioTrace('BGM play request');
  try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.then(()=>{audioTrace('BGM play resolved');if(!canPlayBgm())bgmAudio.pause();},e=>audioTrace('BGM play rejected',e?.name||'')).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
 }
 function scheduleBgmRecovery(){
@@ -269,113 +198,148 @@ function playBeep(f=440,d=200,type='sine',g=.06,delayMs=0){
 function stopBeeps(){for(const o of activeBeeps){try{o.stop();}catch(_){}}activeBeeps.clear();}
 function soundCorrect(){playCorrectSe();}
 function soundWrong(){playBeep(180,250,'square',.06);playBeep(140,300,'square',.06,300);}
-function pickJapaneseVoice(){
- const jp=(speechSynthesis.getVoices()||[]).filter(v=>/^ja(?:-|$)/i.test(v.lang||''));
- for(const rx of [/Kyoko/i,/Haruka/i,/Google.*日本語/i,/Microsoft.*Haruka/i,/Female/i,/女性/]){const v=jp.find(v=>rx.test(v.name||''));if(v)return v;}
+// 音声合成：音声選択、1つの発話キュー、キャンセル、タイムアウトを共通管理。
+// チュートリアルの最初の speak() には await を挟まない（iOS のユーザー操作制約）。
+const TUTORIAL_START_TIMEOUT=2400;
+let cachedJapaneseVoice=null,tutorialPrimer=null;
+function pickJapaneseVoice(preferLocal=false){
+ let jp;
+ try{jp=(window.speechSynthesis?.getVoices()||[]).filter(v=>/^ja(?:-|$)/i.test(v.lang||''));}
+ catch(_){return null;}
+ if(preferLocal){
+  const local=jp.filter(v=>v.localService);
+  if(local.length)return local.find(v=>/Kyoko|Haruka/i.test(v.name||''))||local[0];
+ }
+ for(const rx of [/Kyoko/i,/Haruka/i,/Google.*日本語/i,/Microsoft.*Haruka/i,/Female/i,/女性/]){
+  const voice=jp.find(v=>rx.test(v.name||''));if(voice)return voice;
+ }
  return jp[0]||null;
 }
 function prepareVoices(){
- if(!window.speechSynthesis)return Promise.resolve(null);
- if(state.jpVoice)return Promise.resolve(state.jpVoice);
- const voice=pickJapaneseVoice();if(voice){state.jpVoice=voice;return Promise.resolve(voice);}
+ const synth=window.speechSynthesis;
+ if(!synth)return Promise.resolve(null);
+ if(cachedJapaneseVoice)return Promise.resolve(cachedJapaneseVoice);
+ const voice=pickJapaneseVoice();
+ if(voice){cachedJapaneseVoice=voice;return Promise.resolve(voice);}
  if(voicePreparation)return voicePreparation;
- voicePreparation=new Promise(resolve=>{let timer;const finish=()=>{clearTimeout(timer);speechSynthesis.removeEventListener('voiceschanged',finish);state.jpVoice=pickJapaneseVoice();resolve(state.jpVoice);};speechSynthesis.addEventListener('voiceschanged',finish);timer=setTimeout(finish,500);}).finally(()=>{voicePreparation=null;});
+ voicePreparation=new Promise(resolve=>{
+  let timer,done=false;
+  const finish=()=>{
+   if(done)return;done=true;clearTimeout(timer);
+   synth.removeEventListener?.('voiceschanged',finish);
+   cachedJapaneseVoice=pickJapaneseVoice();resolve(cachedJapaneseVoice);
+  };
+  timer=setTimeout(finish,500);
+  synth.addEventListener?.('voiceschanged',finish);
+ }).finally(()=>{voicePreparation=null;});
  return voicePreparation;
 }
-function cancelSpeech(recover=true,status="cancelled"){
- speechGeneration++;if(speechActive)speechActive.finish(false,status);
- try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(_){}
+function cancelSpeech(recover=true,status='cancelled'){
+ ++speechGeneration;
+ const active=speechActive;
+ active?.finish(status,false);
+ const cleared=clearTutorialPrimer();
+ try{
+  const synth=window.speechSynthesis;
+  if(!cleared&&synth&&(active||synth.speaking||synth.pending))synth.cancel();
+ }catch(_){}
  if(recover)scheduleBgmRecovery();
 }
-async function speakJa(text,rate=1.1){
- if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return 'unavailable';
- if(speechActive)cancelSpeech(false);
- const gen=++speechGeneration;const voice=await prepareVoices();
- if(gen!==speechGeneration||document.hidden)return 'cancelled';
- return new Promise(resolve=>{
-  let timer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
-  const finish=(recover=true,status='cancelled')=>{if(settled)return;settled=true;clearTimeout(timer);u.onstart=null;u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve(status);};
-  speechActive={utterance:u,finish};
-  u.onstart=()=>{audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
-  u.onend=()=>{audioTrace('TTS end');finish(true,'ended');};u.onerror=e=>{audioTrace('TTS error',e?.error||'');finish(true,'error');};
-  const timedOut=()=>{if(speechActive?.utterance===u)cancelSpeech(true,'timeout');else finish(false,'cancelled');};
-  timer=setTimeout(timedOut,Math.max(4000,text.length*300));
-  try{audioSessionSetup(true);audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
- });
-}
-// Tutorial only. Do not await voice enumeration before the first speak().
-// Maintain one strong utterance reference, one enqueue, one terminal result.
-function speakTutorial(text,voice){
+// All utterances go through one lifecycle. Retain the utterance until its terminal
+// event; detach event handlers before cancelling so late events cannot restart a run.
+function enqueueJapaneseSpeech(text,{voice,rate,tutorial=false}){
  const synth=window.speechSynthesis;
  if(!synth||!window.SpeechSynthesisUtterance||document.hidden)return Promise.resolve('unavailable');
- if(speechActive)cancelSpeech(false);
- ++speechGeneration;
  return new Promise(resolve=>{
   let startTimer,endTimer,settled=false,started=false;
-  const u=new SpeechSynthesisUtterance(text);
-  if(voice)u.voice=voice;u.lang='ja-JP';u.rate=.89;u.pitch=1;u.volume=1;
-  const finish=(_recover=false,status='cancelled')=>{
-   if(settled)return;settled=true;clearTimeout(startTimer);clearTimeout(endTimer);
+  let u;
+  try{
+   u=new SpeechSynthesisUtterance(text);
+   if(voice)u.voice=voice;
+   u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
+  }catch(_){resolve('error');return;}
+  const finish=(status,recover=!tutorial)=>{
+   if(settled)return;settled=true;
+   clearTimeout(startTimer);clearTimeout(endTimer);
    u.onstart=u.onboundary=u.onend=u.onerror=null;
    if(speechActive?.utterance===u)speechActive=null;
+   if(recover)scheduleBgmRecovery();
    resolve(status);
   };
+  const trace=(event,extra=text)=>audioTrace((tutorial?'tutorial TTS ':'TTS ')+event,extra);
   const fail=status=>{
    if(settled)return;
-   audioTrace('tutorial TTS '+status,text);
-   // Detach handlers before cancelling; ignore late events from a failed utterance.
-   finish(false,status);
+   trace(status);
+   finish(status);
    try{synth.cancel();}catch(_){}
   };
   const onStart=()=>{
    if(started||settled)return;started=true;clearTimeout(startTimer);
-   audioTrace('tutorial TTS start',text);
-   endTimer=setTimeout(()=>fail('end-timeout'),Math.min(8000,Math.max(4500,text.length*450)));
+   trace('start');
+   if(tutorial){
+    endTimer=setTimeout(()=>fail('end-timeout'),Math.min(8000,Math.max(4500,text.length*450)));
+   }else{audioSessionSetup();scheduleBgmRecovery();}
   };
   speechActive={utterance:u,finish};
-  u.onstart=onStart;u.onboundary=onStart;
-  // A few engines omit start; end itself is sufficient to advance.
-  u.onend=()=>{audioTrace('tutorial TTS end',text);finish(false,'ended');};
+  u.onstart=onStart;
+  if(tutorial)u.onboundary=onStart;
+  // 一部端末では開始イベントが省略されるため正常な終了イベントでも完了扱い。
+  u.onend=()=>{if(settled)return;trace('end');finish('ended');};
   u.onerror=e=>fail(e?.error||'error');
-  startTimer=setTimeout(()=>fail('start-timeout'),2400);
+  if(tutorial)startTimer=setTimeout(()=>fail('start-timeout'),TUTORIAL_START_TIMEOUT);
+  else endTimer=setTimeout(()=>fail('timeout'),Math.max(4000,text.length*300));
   try{
+   if(!tutorial)audioSessionSetup(true);
    if(synth.paused)synth.resume();
-   audioTrace('tutorial TTS speak',text+' activation='+String(navigator.userActivation?.isActive));
+   trace('speak',text+(tutorial?' activation='+String(navigator.userActivation?.isActive):''));
    synth.speak(u);
   }catch(_){fail('error');}
  });
 }
-// A signed-in START must keep its server sync. Unlock the iOS speech gate
-// within the original gesture, with no spoken words, before the sync await.
-// The primer is never a formula and is cleared before actual narration.
-let tutorialPrimer=null;
+function speakTutorial(text,voice){
+ if(speechActive)cancelSpeech(false);
+ ++speechGeneration;
+ return enqueueJapaneseSpeech(text,{voice,rate:.89,tutorial:true});
+}
+async function speakVictory(text){
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return 'unavailable';
+ if(speechActive)cancelSpeech(false);
+ const generation=++speechGeneration;
+ const voice=await prepareVoices();
+ if(generation!==speechGeneration||document.hidden)return 'cancelled';
+ return enqueueJapaneseSpeech(text,{voice,rate:1.12});
+}
+// 同期が必要な START はサーバー待機より前に、無音の発話で音声開始を許可する。
+// 実際の数式を先行再生せず、同期後の発話と重複させない。
 function primeTutorialSpeech(){
  try{
   const synth=window.speechSynthesis;
-  if(!synth||!window.SpeechSynthesisUtterance)return;
+  if(!synth||!window.SpeechSynthesisUtterance)return null;
   const u=new SpeechSynthesisUtterance('');u.lang='ja-JP';u.volume=0;
   tutorialPrimer=u;
-  const done=()=>{if(tutorialPrimer===u)tutorialPrimer=null;};
+  const done=()=>{
+   u.onend=u.onerror=null;
+   if(tutorialPrimer===u)tutorialPrimer=null;
+  };
   u.onend=u.onerror=done;
   if(synth.paused)synth.resume();
   synth.speak(u);audioTrace('tutorial silent gesture primer');
- }catch(_){tutorialPrimer=null;}
+  return u;
+ }catch(_){tutorialPrimer=null;return null;}
 }
-function clearTutorialPrimer(){
- if(!tutorialPrimer)return;
- tutorialPrimer.onend=tutorialPrimer.onerror=null;tutorialPrimer=null;
+function clearTutorialPrimer(primer=tutorialPrimer){
+ if(!primer||tutorialPrimer!==primer)return false;
+ primer.onend=primer.onerror=null;tutorialPrimer=null;
  try{window.speechSynthesis.cancel();}catch(_){}
+ return true;
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVictoryFeedback();cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
 document.addEventListener('pointerdown',()=>{if(canPlayBgm()){audioSessionSetup();resumeBgm();}},{passive:true});
 if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{audioTrace('session statechange');if(navigator.audioSession.state!=='interrupted'&&canPlayBgm())scheduleBgmRecovery();});
 
-
-
 audioSessionSetup(true);
 installAudioDebug();
 
-// 引き算ザムライ原本: countdownRun（まったく変更なし）
 /* カウントダウン */
 function countdownRun(cb){
   const el=document.getElementById('countdown');
@@ -397,54 +361,7 @@ function countdownRun(cb){
   tick();
 }
 
-// 引き算ザムライ原本: formatClearTime/setStarCount
-function formatClearTime(avg){
-  const totalCs = Math.round(avg*100);
-  const s = Math.floor(totalCs/100);
-  const cs = totalCs%100;
-  return `${String(s).padStart(2,'0')}秒${String(cs).padStart(2,'0')}`;
-}
-
-/* 星数更新（0〜3） */
-function setStarCount(count){
-  const stars = document.querySelectorAll('.clear-star');
-  stars.forEach((svg, i) => {
-    const isFilled = i === 1
-      ? (count>=2)
-      : (i===0 ? count>=1 : count>=3);
-    svg.classList.toggle('filled', isFilled);
-    svg.classList.toggle('empty', !isFilled);
-  });
-}
-
-
-/* 引き算ザムライの presentWithTTS を唯一の読み上げ入口にする。
-   問題データの kind で表示内容を変えるだけで、音声再生は共通。 */
-async function presentWithTTS(q, token){
-  const alive=()=>token===state.ttsToken;
-  try{
-    if(q.kind==='tutorial'){
-      await tplay(q.level,token);
-      return;
-    }
-    // 通常問題・補習では読み上げない。チュートリアルとクリア時の応援のみ。
-    if(q.kind!=='speech')return;
-    const parts=q.parts;
-    for(const part of parts){
-      if(!alive())return;
-      document.querySelectorAll('.mc-term.flash').forEach(el=>el.classList.remove('flash'));
-      if(part.glow!=null){
-        $('macho-calc')?.querySelector(`[data-step="${part.glow}"]`)?.classList.add('flash');
-      }
-      if(part.plus)$('macho-calc')?.querySelector('.mc-sum-plus')?.classList.add('show');
-      await speakJa(part.text,part.rate??1.12);
-    }
-    if(alive())document.querySelectorAll('.mc-term.flash').forEach(el=>el.classList.remove('flash'));
-  }catch{}
-}
-
-
-/* 引き算原本 buildMiniPad の onclick 方式を維持。入力先のみ足し算へ。 */
+/* 数字キーパッド */
 function buildMiniPad(){
   const host=document.getElementById('mini-pad');
   if(!host) return;
@@ -464,37 +381,27 @@ window.addEventListener('keydown',(e)=>{
   const k=/^[0-9]$/.test(e.key)?e.key:e.key==='Backspace'?'⌫':null;
   if(k){e.preventDefault();input(k);}
 },{passive:false});
-// 引き算原本 startFlow（未使用モード分岐だけ足し算用に変更）
-async function startFlow(kind){ // 'normal' | 'challenge'
+// START：同期 → チュートリアル（必要時） → カウントダウン。
+async function startFlow(){
   const now=Date.now();
   if(state.starting || state.inGame || now < state.startGuardUntil) return;
   if(!syncCanStart())return;
   stopVictoryFeedback();
   state.starting=true;
   state.startGuardUntil=now+800;
-  const epoch=++quizEpoch, originalAccount=syncAccount, originalPage=location.hash;
-
- 
-  
-  // ★ CLEARオーバーレイが出ていたら閉じてからスタート
-  const overlay = document.getElementById('clearOverlay');
-  if (overlay) overlay.style.display = 'none';
-
-  state.lastFlowKind = kind;
-state.retryPhase = null;
-
-  const btnStart=document.getElementById('btn-start');
-  const btnCh=document.getElementById('btn-challenge');
-  const btnLv=document.getElementById('btn-start-level');
-  if(kind==='normal' && btnLv) btnLv.setAttribute('disabled','');
-  if(kind==='challenge' && btnStart) btnStart.setAttribute('disabled','');
+  const epoch=++quizEpoch,originalAccount=syncAccount,originalPage=location.hash;
+  const btnStart=$('btn-start');
+  const overlay=$('clearOverlay');
+  let primer=null;
+  if(overlay)overlay.style.display='none';
+  if(btnStart)btnStart.disabled=true;
 
   try{
     cancelSpeech(false);
     stopBgm();state.inGame=false;
     // ユーザー操作中に効果音の準備だけ行う。BGMはカウントダウン後まで再生しない。
     ensureAudio();
-    if(syncAccount&&tutorialEligible(progress.level,progress.sub,progress.day))primeTutorialSpeech();
+    if(syncAccount&&tutorialEligible(progress.level,progress.sub,progress.day))primer=primeTutorialSpeech();
     if(syncAccount&&!await syncNow(false)){
       stopBgm();navigate('#sync');alert('同期状況を確認してください。');return;
     }
@@ -505,7 +412,7 @@ state.retryPhase = null;
       $('macho-day-sub').textContent=progress.allCleared?'たしざんチャンピオン！':'また あしたね！';
       showDayOverlay();return;
     }
-    clearTutorialPrimer();
+    clearTutorialPrimer(primer);
     navigate('#quiz');
     // Guest tutorials enqueue their actual first phrase in the START click.
     // Render synchronously so tile positions can be measured without two rAFs.
@@ -513,25 +420,15 @@ state.retryPhase = null;
     else await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     if(epoch!==quizEpoch||originalAccount!==syncAccount||location.hash!=='#quiz'){stopBgm();return;}
 
-    buildGrid();
-    resetGrid();
-    buildMiniPad();
-    document.getElementById('exprL').textContent='';
-    document.getElementById('answerInline').textContent='';
-
-    // 出題データと画面だけ足し算マッチョへ差し替える。
     startQuizChallenge();
-
   } finally {
-    clearTutorialPrimer();
+    clearTutorialPrimer(primer);
     if(epoch===quizEpoch)state.starting=false;
-    if(btnStart) btnStart.removeAttribute('disabled');
-    if(btnCh) btnCh.removeAttribute('disabled');
-    if(btnLv) btnLv.removeAttribute('disabled');
+    if(btnStart)btnStart.disabled=false;
   }
 }
 
-/* 引き算原本の非クイズ画面でBGMを止める render 方式。 */
+/* 画面遷移と音声停止 */
 window.addEventListener('hashchange',()=>{render();});
 function render(){
   const page=location.hash||'#home';
@@ -563,7 +460,7 @@ function render(){
   if(page==='#sync')syncUI();
   if(page!=='#quiz'&&syncAccount?.dirty&&syncAccount.ready&&!syncAccount.conflict&&!syncAccount.loading)syncFlush();
 }
-// 足し算マッチョから移植: SETTINGS・RECORDS・MISTAKES・CLEAR・メニュー
+// SETTINGS・RECORDS・MISTAKES・CLEAR・メニュー
   function renderSettings(){
     const sel=$('macho-setting-stage');
     if(!sel)return;
@@ -576,7 +473,7 @@ function render(){
     if(!match)return;
     const lv=Number(match[1]),sub=match[2];
     if(!validStage(lv,sub))return;
-    if(!confirm(`きょうの学習を${lv===9?'暗算編':`レベル${lv} ${modeLabel(sub)}`}から始めますか？\n今日の途中経過はリセットされます（過去の記録には保存します）。選択したステージの合格回数は0から始まります。`))return;
+    if(!confirm(`きょうの学習をレベル${lv} ${modeLabel(sub)}から始めますか？\n今日の途中経過はリセットされます（過去の記録には保存します）。選択したステージの合格回数は0から始まります。`))return;
     transitionToken++;cancelVoice();pause();discardScheduledSave();session=null;stopBgm();
     archiveDay(progress.day);progress.allCleared=false;progress.level=lv;progress.sub=sub;progress.passes[stageKey(lv,sub)]=0;progress.tutorialSeen=progress.tutorialSeen.filter(x=>x!==lv);progress.day=null;
     reconcile();renderSettings();navigate('#home');
@@ -641,10 +538,7 @@ function render(){
     playVictoryFeedback(s===3?'champion':'normal',s===3?champion:msgs);
   }
   function initUi(){
-    const logs=$('page-logs');if(logs){logs.innerHTML='<h2 class=\"page-title\">RECORDS</h2><p class=\"mc-record-caption\">1セット7問。今日の記録は進行中も表示されます。</p><div class=\"row\"><button id=\"copy-logs\" class=\"btn\">記録をコピー</button></div><table class=\"log-table\" id=\"log-table\"><thead><tr><th>日付</th><th>問題数</th><th>レベル</th><th>セット</th><th>形式</th><th>結果</th><th>1問平均</th><th>ミス</th></tr></thead><tbody></tbody></table>';}
-    const wrong=$('page-wrong');if(wrong){wrong.innerHTML='<h2 class=\"page-title\">MISTAKES</h2><ul id=\"wrong-list\"></ul>';}
-    // SETTINGSのHTMLは「遊び方の詳しい説明」を含む最新版を使う。
-    // innerHTMLで丸ごと上書きすると説明が消えるため、イベントだけ登録する。
+    buildMiniPad();
     $('macho-setting-save')?.addEventListener('click',changeStage);
     document.querySelectorAll('#nav-menu .overlay-item').forEach(btn=>btn.addEventListener('click',async()=>{
       if(btn.dataset.target!=='#sync'&&!btn.dataset.href&&(!syncReady||syncAction||syncAccount?.loading||syncAccount&&!syncAccount.ready)){
@@ -667,24 +561,9 @@ function render(){
       try{await navigator.clipboard.writeText(t);alert('記録をコピーしました')}
       catch(e){prompt('記録をコピー',t)}
     });
-    $('macho-export-save')?.addEventListener('click',async()=>{
-      const data=JSON.stringify(progress,null,2);
-      try{await navigator.clipboard.writeText(data);$('macho-backup-status').textContent='記録をコピーしました'}
-      catch(e){$('macho-import-data').value=data;$('macho-import-data').focus();$('macho-import-data').select();$('macho-backup-status').textContent='欄を長押ししてコピーしてください'}
-    });
-    $('macho-import-save')?.addEventListener('click',()=>{
-      try{
-        const incoming=JSON.parse($('macho-import-data').value.trim());
-        if(incoming?.version!==2||!Number.isInteger(incoming.level)||!['A','B','C','F'].includes(incoming.sub)||!Array.isArray(incoming.history))throw new Error('形式が違います');
-        if(!confirm('この端末の学習記録を、貼り付けた記録で置き換えますか？'))return;
-        stopBgm();cancelVoice();pause();discardScheduledSave();session=null;
-        progress=incoming;reconcile();save();renderSettings();updateHome();
-        $('macho-backup-status').textContent='復元できました。RECORDSで確認できます。';
-      }catch(e){$('macho-backup-status').textContent='復元できませんでした。記録（JSON）を確認してください。'}
-    });
   }
 
-// 足し算マッチョから移植: 保存・問題プール・7問x10の学習計画
+// 保存・問題プール・7問×10の学習計画
   const SAVE_KEY='tashizan_macho_zamurai_daily_v2';
   const PER_SET=7,PER_DAY=10;
   const LIMITS={1:{C:2},2:{A:5,C:3},3:{A:6.5,C:4},4:{A:5.5,C:3},5:{A:7,C:4},6:{A:6.5,C:4},7:{A:7,C:4},8:{A:8.5,C:5}};
@@ -780,7 +659,7 @@ async function syncInit(){
 }
 function syncForeground(){if(!syncAccount||state.inGame||state.starting||syncAction||syncAccount.conflict)return;if(['#home','#logs','#wrong','#edit','#finish','#sync',''].includes(location.hash))syncNow();}
 window.addEventListener('online',()=>{if(syncAccount?.dirty)syncFlush();else syncForeground();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncForeground();});
-function syncBlockMutation(e){if(state.inGame)return;if(syncReady&&!syncAction&&!syncAccount?.loading&&(!syncAccount||syncAccount.ready&&!syncAccount.conflict))return;const target=e.target;if(target.closest('#page-sync,.hamburger-btn,#nav-menu'))return;if(!target.closest('button,select,input,textarea,[onclick],#dots-pill'))return;e.preventDefault();e.stopImmediatePropagation();alert('「ログイン・同期」で接続状況を確認してください。');if(e.type==='change'&&!state.starting&&(!syncAccount||syncAccount.ready)&&!syncAccount?.conflict)syncRefresh();}
+function syncBlockMutation(e){if(state.inGame)return;if(syncReady&&!syncAction&&!syncAccount?.loading&&(!syncAccount||syncAccount.ready&&!syncAccount.conflict))return;const target=e.target;if(target.closest('#page-sync,.hamburger-btn,#nav-menu'))return;if(!target.closest('button,select,input,textarea,[onclick]'))return;e.preventDefault();e.stopImmediatePropagation();alert('「ログイン・同期」で接続状況を確認してください。');if(e.type==='change'&&!state.starting&&(!syncAccount||syncAccount.ready)&&!syncAccount?.conflict)syncRefresh();}
 document.addEventListener('click',syncBlockMutation,true);document.addEventListener('change',syncBlockMutation,true);
 
 
@@ -972,36 +851,19 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   function resume(){if(!ticking){clockAt=performance.now();ticking=true}}
   function setClock(ms){elapsed=Number(ms)||0;ticking=false;resume()}
 
-// 足し算の追加フレーズだけの読み上げ（基盤は引き算原本speakJa）
-  // 引き算原本 state.ttsToken を使用（別トークンは持たない）
-  let stepVoiceTimer=null;
-  function clearScheduledStepVoice(){
-    if(stepVoiceTimer!==null){clearTimeout(stepVoiceTimer);stepVoiceTimer=null}
-  }
-  function scheduleStepVoice(){
-    clearScheduledStepVoice();
-    stepVoiceTimer=setTimeout(()=>{stepVoiceTimer=null;sayStep()},200);
-  }
-  // 問題切替時に古い読み上げを解除する。
+// 発話やアニメーションの世代を無効化する。通常問題は読み上げない。
   function cancelVoice(){
     cancelSpeech();
-    clearScheduledStepVoice();
     state.ttsToken++;
-    document.querySelectorAll('.mc-term.flash').forEach(el=>el.classList.remove('flash'));
-  }
-  function speakParts(parts){
-    if(!parts?.length)return;
-    const token=++state.ttsToken;
-    return presentWithTTS({kind:'speech',parts},token);
   }
 
-// 足し算マッチョから移植: 足し算タイル図・途中式と描画
-  function digits(number,typed){
-    const full=String(number),part=typed===undefined?full:String(typed);
-    return `<div class="mc-digits" style="--digits:${full.length}">${Array.from(full,(_,i)=>`<span class="${part[i]?'':'blank'}">${part[i]||'0'}</span>`).join('')}</div>`;
+// 横式・入力欄・ヒント
+  function digits(number){
+    const length=String(number).length;
+    return `<div class="mc-digits" style="--digits:${length}">${'<span class="blank">0</span>'.repeat(length)}</div>`;
   }
-  function term(n,input,opts={}){
-    return `<div class="mc-term ${input?'mc-input':'mc-given'}" ${input?`data-step="${opts.step}"`:''}>${digits(n,input?'':undefined)}</div>`;
+  function term(n,step){
+    return `<div class="mc-term mc-input" data-step="${step}">${digits(n)}</div>`;
   }
   function operand(n,side){
     const str=String(n),high=str.slice(0,-1),one=str.slice(-1);
@@ -1009,7 +871,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   }
   function equationMarkup(v,work){
     const op=(symbol)=>`<span class="mc-new-op">${symbol}</span>`;
-    const cell=(sum,step)=>`<div class="mc-new-part">${term(sum,true,{step})}</div>`;
+    const cell=(sum,step)=>`<div class="mc-new-part">${term(sum,step)}</div>`;
     return `<div class="mc-equation-fit"><div class="mc-new-equation${work?' work':' mental'}">${operand(v.a,'a')}${op('＋')}${operand(v.b,'b')}${op('＝')}${work?cell(v.ts,0)+op('＋')+cell(v.os,1)+op('＝')+cell(v.sum,2):cell(v.sum,0)}</div></div>`;
   }
   function fitEquation(root){
@@ -1029,14 +891,22 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   let hintTimer=null;
   function scheduleHint(){
     clearHint();
-    if(!session||session.helper||roundNow()===6||locked||document.hidden)return;
-    const root=$('macho-calc'),step=session.step;
-    if(step===2){root.querySelectorAll('[data-step="0"],[data-step="1"]').forEach(el=>el.classList.add('mc-combine'));return;}
+    if(!session||session.helper||locked||document.hidden)return;
+    const lv1=session.level===1&&session.sub==='C';
+    if(!lv1&&roundNow()===6)return;
+    const root=$('macho-calc'),step=session.step,currentSession=session;
+    if(!lv1&&step===2){
+      root.querySelectorAll('[data-step="0"],[data-step="1"]').forEach(el=>el.classList.add('mc-combine'));
+      return;
+    }
     if(step>1)return;
+    const place=lv1||step===0?'high':'ones';
+    const delay=lv1?stageLimit(1,'C')*1000:3000;
     hintTimer=setTimeout(()=>{
-      if(!session||session.helper||locked||document.hidden||session.step!==step||location.hash!=='#quiz')return;
-      root.querySelectorAll(`[data-place="${step===0?'high':'ones'}"]`).forEach(el=>el.classList.add('mc-focus'));
-    },3000);
+      hintTimer=null;
+      if(session!==currentSession||session.helper||locked||document.hidden||session.step!==step||location.hash!=='#quiz')return;
+      root.querySelectorAll(`[data-place="${place}"]`).forEach(el=>el.classList.add('mc-focus'));
+    },delay);
   }
   window.addEventListener('resize',()=>fitEquation($('macho-calc')));
   // 入力時に計算式全体のDOMを作り直さず、数字の文字だけ更新する。
@@ -1049,29 +919,22 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
       el.classList.toggle('active',i===session.step);
       el.classList.toggle('complete',i<session.step);
       const typed=i<session.step?String(v):i===session.step?session.typed:'';
-      const full=String(v);
       const spans=el.querySelectorAll('.mc-digits span');
       for(let j=0;j<spans.length;j++){
-        const index=j;
-        const c=index>=0&&index<typed.length?typed[index]:'';
+        const c=typed[j]||'';
         spans[j].textContent=c||'0';
         spans[j].classList.toggle('blank',!c);
       }
     });
 
   }
-  function setMeta(){
-    $('level-indicator').textContent='';
-  }
   function normalView(){
-    $('question').classList.add('hidden');
-    document.querySelector('#page-quiz .grid25-wrap')?.classList.add('hidden');
-    $('macho-helper')?.classList.add('hidden');
-    $('macho-calc').classList.remove('hidden');fitEquation($('macho-calc'));scheduleHint();
+    $('macho-calc').classList.remove('hidden');
+    fitEquation($('macho-calc'));scheduleHint();
   }
   // 入力1打ごとのlocalStorage同期書き込みをやめ、最後の入力を短時間でまとめる。
 
-// 足し算マッチョから移植: 中断復元・途中保存
+// 中断復元・途中保存
   // 中断・画面非表示時の saveActive() は従来どおり即時保存する。
   let activeSaveTimer=null;
   function saveActive(){
@@ -1104,12 +967,9 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     }
   }
 
-// 途中式のヒントは点灯のみ（読み上げなし）
-  function sayStep(){scheduleHint();}
-
 /* チュートリアルを「最初の出題項目」として同じ問題配列に挿入。 */
 function startQuizChallenge(){
-  cancelSpeech(); // 引き算ザムライ原本の開始処理
+  cancelSpeech();
   sync();
   const tutorial=tutorialNeeded();
   const items=session.plan[session.setIdx].items;
@@ -1117,15 +977,12 @@ function startQuizChallenge(){
     ? [{kind:'tutorial',level:session.level},...items]
     : items;
   state.idx=tutorial?-1:session.qIdx-1;
-  state.input='';state.current=null;
+  state.current=null;
   state.justJudged=false;
-  state.qStart=0;
-  state.times=[];
   state.inGame=true;
   transitionToken++;
   $('clearOverlay').style.display='none';
   $('macho-day-overlay')?.classList.remove('open');
-  $('macho-helper').classList.add('hidden');
   $('macho-calc').classList.add('hidden');
   $('macho-calc').innerHTML='';
   state.countingDown=false;locked=true;state.justJudged=true;
@@ -1138,9 +995,8 @@ function beginQuestionCountdown(){
   ensureAudio();prepareMedia();
   countdownRun(()=>{state.countingDown=false;startBgm();nextQuestion();});
 }
-/* 引き算原本 nextQuestion を中心にした、共通の問題送り。 */
+/* 問題送り */
 function nextQuestion(){
-  resetGrid();
   state.justJudged=false;
   state.idx++;
   if(!session||!state.inGame)return;
@@ -1149,21 +1005,17 @@ function nextQuestion(){
     return;
   }
   state.current=state.questions[state.idx];
-  state.input='';
   state.ttsToken++;
   const token=state.ttsToken;
 
   if(state.current.kind==='tutorial'){
-    tutorialAudio=true;stopBgm();audioSessionSetup();
     state.justJudged=true; // 説明アニメ中だけ数字入力を受け付けない
     locked=true;
     $('macho-calc').classList.add('hidden');
-    $('macho-helper').classList.add('hidden');
     $('macho-tutorial-overlay').hidden=false;
     $('macho-tutorial-level').textContent=`LEVEL ${state.current.level}`;
     $('macho-tutorial-svg').hidden=false;
-    // 原本と同じ: nextQuestion() から presentWithTTS() を呼ぶ。
-    presentWithTTS(state.current,token);
+    tplay(state.current.level,token);
     return;
   }
 
@@ -1178,13 +1030,12 @@ function nextQuestion(){
     session.helper=false;session.helperText='';
     session.helperTasks=[];session.helperIndex=0;session.elapsedMs=0;
   }
-  setMeta();display();normalView();
+  display();normalView();
   setClock(session.elapsedMs||0);
   session.restoring=false;
-  state.qStart=performance.now();
   // 通常問題は表示と同時に解答開始。読み上げは行わない。
 }
-// 足し算マッチョから移植: 数字入力・補習遷移
+// 数字入力・誤答欄の再入力
   function markWrong(){
     if(!session.miss){session.miss=true;scheduleSaveActive()}
     try{soundWrong()}catch(e){}
@@ -1193,7 +1044,7 @@ function nextQuestion(){
   }
   function input(key){
     if(!session||locked||state.countingDown||location.hash!=='#quiz')return;
-    clearScheduledStepVoice();clearHint();
+    clearHint();
     resume();
     const full=String(answers()[session.step]);
     // 最初の途中式欄は10を単位とした数だけ入力し、末尾の0を自動で完成させる。
@@ -1208,14 +1059,14 @@ function nextQuestion(){
     }
     if(next===target){
       session.step++;session.typed='';paint();scheduleSaveActive();
-      if(session.step<answers().length)scheduleHint();else judgeIfReady(true);
+      if(session.step<answers().length)scheduleHint();else judgeIfReady();
     }else{
       session.typed=next;paint();scheduleHint();scheduleSaveActive();
     }
   }
 
-/* 引き算原本 judgeIfReady：正解SE→TTS停止→120msで次問。 */
-function judgeIfReady(isCorrect){
+/* 正解確定・学習記録・次問 */
+function judgeIfReady(){
   if(!state.current||state.justJudged)return;
   state.justJudged=true;
   pause();locked=true;clearHint();
@@ -1226,23 +1077,17 @@ function judgeIfReady(isCorrect){
   progress.day.partial.push(record);
   progress.day.active=null;
   save();
-  if(isCorrect){
-    soundCorrect();
-    cancelSpeech(); // 引き算ザムライの正解確定処理
-    state.ttsToken++;
-    clearScheduledStepVoice();
-    const token=transitionToken;
-    setTimeout(()=>{
-      if(token!==transitionToken||!session||!state.inGame)return;
-      session.step=0;session.typed='';session.miss=false;
-      session.elapsedMs=0;session.helper=false;
-      session.helperTasks=[];session.helperIndex=0;
-      locked=false;
-      nextQuestion();
-    },120);
-  }else{
-    soundWrong();
-  }
+  soundCorrect();
+  cancelVoice();
+  const token=transitionToken;
+  setTimeout(()=>{
+    if(token!==transitionToken||!session||!state.inGame)return;
+    session.step=0;session.typed='';session.miss=false;
+    session.elapsedMs=0;session.helper=false;
+    session.helperTasks=[];session.helperIndex=0;
+    locked=false;
+    nextQuestion();
+  },120);
 }
 // 足し算日次70問・CLEAR・進級
   function finishSet(){
@@ -1299,12 +1144,7 @@ function judgeIfReady(isCorrect){
     $('home-count').classList.toggle('is-complete',progress.day.completed);
   }
 
-// 足し算の問題表示とチュートリアルDOM
-  // 既存QUIZの内側だけに新しい計算表示を設置
-  const quizTop=document.querySelector('#page-quiz .quiz-top');
-  const calc=document.createElement('div');calc.id='macho-calc';calc.className='macho-calculation hidden';quizTop.appendChild(calc);
-  const helper=document.createElement('div');helper.id='macho-helper';helper.className='hidden';
-  quizTop.appendChild(helper);
+// クリア画面とチュートリアルDOM
   const dayOverlay=document.createElement('div');dayOverlay.id='macho-day-overlay';
   dayOverlay.innerHTML='<div class="mc-day-card" role="group" aria-label="きょうのクリア"><div class="mc-day-heading">DAY CLEAR!</div><img class="mc-day-hero" src="./assets/hero-lv1.webp" alt="クリアしたマッチョ"><div class="mc-day-metrics"><div class="mc-day-main" id="macho-day-title"></div><div class="mc-day-sub" id="macho-day-sub"></div></div><button class="mc-day-home" id="macho-day-home">ホームへ</button></div>';
   function showDayOverlay(){
@@ -1314,7 +1154,6 @@ function judgeIfReady(isCorrect){
   }
   document.body.appendChild(dayOverlay);
   $('macho-day-home').addEventListener('click',goHome);
-  $('macho-read-again')?.remove();
   // チュートリアル専用オーバーレイ。元のHOME・QUIZ・CLEARのHTMLはそのまま。
   const tutoOverlay=document.createElement('section');
   tutoOverlay.id='macho-tutorial-overlay';
@@ -1325,7 +1164,7 @@ function judgeIfReady(isCorrect){
       <div class="macho-tutorial-heading" id="macho-tutorial-level"></div>
       <div id="macho-tutorial-equation"></div>
       <svg id="macho-tutorial-svg" viewBox="0 0 360 100" role="img" aria-label="まとまりで計算するアニメーション"></svg>
-      <p id="macho-tutorial-audio-status" role="status" hidden style="margin:4px 8px;color:#92400e;font-size:13px;text-align:center"></p>
+      <p id="macho-tutorial-audio-status" role="status" hidden></p>
       <div id="macho-tutorial-actions" class="macho-tutorial-actions">
         <button type="button" id="macho-tutorial-replay">もういちどみる</button>
         <button type="button" class="next" id="macho-tutorial-next">もんだいへすすむ</button>
@@ -1333,13 +1172,12 @@ function judgeIfReady(isCorrect){
     </div>`;
   document.body.appendChild(tutoOverlay);
 
-// 足し算のチュートリアル（描画・内容は元コード）
+// チュートリアル：位取りタイルと読み上げ
   const TUTORIAL_SAMPLES={1:[30,40],2:[20,11],3:[43,15],4:[67,8],5:[38,15],6:[73,45],7:[78,65],8:[235,81]};
   const SVG_NS='http://www.w3.org/2000/svg';
   let tutorialRun=0;
   const tutorialCanvas=$('macho-tutorial-svg'),tutorialEquation=$('macho-tutorial-equation');
   const tutorialButtons=$('macho-tutorial-actions');
-  let tutorialVoice=null;
   const tutorialAudioStatus=$('macho-tutorial-audio-status');
   function tsvg(tag,attr={},parent){
     const n=document.createElementNS(SVG_NS,tag);
@@ -1347,9 +1185,9 @@ function judgeIfReady(isCorrect){
     if(parent)parent.appendChild(n);return n;
   }
   function tstop(){tutorialRun++;state.ttsToken++;tutorialButtons.classList.remove('ready');}
-  async function tsay(str,id){
+  async function tsay(str,id,voice){
     if(id!==tutorialRun||id!==state.ttsToken)return;
-    const status=await speakTutorial(str,tutorialVoice);
+    const status=await speakTutorial(str,voice);
     if(id!==tutorialRun||id!==state.ttsToken)return;
     // Do not move tiles after a failed or unconfirmed utterance, nor retry it
     // automatically. Replay is a fresh explicit gesture, not a second voice.
@@ -1366,11 +1204,10 @@ function judgeIfReady(isCorrect){
     const hw=h?Math.min(h,2)*plate+(Math.min(h,2)-1)*gap:0;
     const tw=t?t*unit+(t-1):0,uw=u?unit:0;
     const w=Math.max(3,hw+tw+uw+Math.max(0,[h,t,u].filter(Boolean).length-1)*gap);
-    const height=Math.max(h?Math.ceil(h/2)*plate+(Math.ceil(h/2)-1)*gap:0,t?plate:0,u?u*unit:0);
-    return {h,t,u,hw,tw,uw,w,height,plate};
+    return {h,t,u,hw,tw,w,plate};
   }
-  function tileGroup(parent,n,cx,cy,unit=CELL,canvasWidth=360){
-    const {h,t,u,hw,tw,w,height,plate}=tileMetrics(n,unit);
+  function tileGroup(parent,n,cx,cy,unit=CELL){
+    const {h,t,u,hw,tw,w,plate}=tileMetrics(n,unit);
     const group=tsvg('g',{'data-value':n,transform:`translate(${cx},${cy})`},parent);
     const floor=unit*5;
     let left=-w/2;
@@ -1383,9 +1220,9 @@ function judgeIfReady(isCorrect){
     for(let i=0;i<t;i++)for(let k=0;k<10;k++)tsvg('rect',{x:left+i*(unit+1),y:floor-plate+k*unit,width:unit,height:unit,fill:BLUE,stroke:'#fff','stroke-width':.35},group);
     if(t)left+=tw+TILE_GAP;
     for(let i=0;i<u;i++)tsvg('rect',{x:left,y:floor-unit*(i+1),width:unit,height:unit,fill:ORANGE,stroke:'#fff','stroke-width':.35},group);
-    cx=Math.max(w/2+1,Math.min(canvasWidth-1-w/2,cx));
+    cx=Math.max(w/2+1,Math.min(359-w/2,cx));
     group.setAttribute('transform',`translate(${cx},${cy})`);
-    return {el:group,x:cx,y:cy,w,h:height,value:n};
+    return {el:group,x:cx,y:cy,w};
   }
   function sourceWidth(high,one,unit=CELL){
     return (high?tileMetrics(high,unit).w:0)+(one?tileMetrics(one,unit).w:0)+(high&&one?TILE_GAP:0);
@@ -1402,17 +1239,18 @@ function judgeIfReady(isCorrect){
     const o=one?tileGroup(parent,one,left+hw+(high?TILE_GAP:0)+ow/2,y,unit):null;
     return [h,o];
   }
-  function moveTile(tile,x,y,id,duration=680,delay=0){
+  function moveTile(tile,x,y,id){
     if(!tile)return Promise.resolve();
-    const fromX=tile.x,fromY=tile.y;
+    const fromX=tile.x,fromY=tile.y,start=performance.now(),duration=700;
     return new Promise(resolve=>{
-      const go=()=>{const start=performance.now();
-        function tick(now){if(id!==tutorialRun||id!==state.ttsToken){resolve();return;}
-          const t=Math.min(1,(now-start)/duration),e=t*t*(3-2*t);
-          tile.el.setAttribute('transform',`translate(${fromX+(x-fromX)*e},${fromY+(y-fromY)*e})`);
-          if(t<1)requestAnimationFrame(tick);else{tile.x=x;tile.y=y;resolve();}
-        }requestAnimationFrame(tick);
-      };if(delay)setTimeout(go,delay);else go();
+      function tick(now){
+        if(id!==tutorialRun||id!==state.ttsToken){resolve();return;}
+        const t=Math.min(1,(now-start)/duration),e=t*t*(3-2*t);
+        tile.el.setAttribute('transform',`translate(${fromX+(x-fromX)*e},${fromY+(y-fromY)*e})`);
+        if(t<1)requestAnimationFrame(tick);
+        else{tile.x=x;tile.y=y;resolve();}
+      }
+      requestAnimationFrame(tick);
     });
   }
   function centerInScene(el){
@@ -1431,18 +1269,17 @@ function judgeIfReady(isCorrect){
   async function tplay(lv,id){
     tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup();
     tutorialAudioStatus.hidden=true;tutorialAudioStatus.textContent='';
-    tutorialVoice=null;
-    // Prefer a local Japanese voice, if already enumerated. Never wait here.
-    try{const local=(speechSynthesis.getVoices()||[]).filter(v=>v.localService&&/^ja(?:-|$)/i.test(v.lang||''));tutorialVoice=local.find(v=>/Kyoko|Haruka/i.test(v.name||''))||local[0]||pickJapaneseVoice();}catch(_){}
+    // 開始時に声を固定する。音声リストの準備は待たない。
+    const voice=pickJapaneseVoice(true);
     tutorialButtons.classList.remove('ready');tutorialCanvas.replaceChildren();
     const alive=()=>id===tutorialRun&&id===state.ttsToken;
-    const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
-    tutorialEquation.innerHTML=equationMarkup(v,work);
-    fitEquation(tutorialEquation);
-    tutorialEquation.querySelector('[data-step="0"]').classList.add('active');
-    const unit=lv===8?3:CELL; // Lv8も全タイル同じ縮尺で、100の板が収まるようにする。
-    tutorialCanvas.setAttribute('viewBox',lv===8?'0 0 360 125':'0 0 360 100');
     try{
+      const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
+      tutorialEquation.innerHTML=equationMarkup(v,work);
+      fitEquation(tutorialEquation);
+      tutorialEquation.querySelector('[data-step="0"]').classList.add('active');
+      const unit=lv===8?3:CELL; // Lv8も同じ縮尺、100の板が収まるようにする。
+      tutorialCanvas.setAttribute('viewBox',lv===8?'0 0 360 125':'0 0 360 100');
       // 同じ式の直下。最初から両方の被加数のタイルを表示。
       const xa=centerInScene(tutorialEquation.querySelector('[data-operand="a"]'));
       const xb=centerInScene(tutorialEquation.querySelector('[data-operand="b"]'));
@@ -1453,17 +1290,17 @@ function judgeIfReady(isCorrect){
       // The voice is fixed for the entire run; exactly one enqueue per phrase.
       if(!alive())return;
       // 導入の案内は不要。実際の計算から読み上げる。
-      if(work){await tsay(`${a}たす${b}わ？`,id);if(!alive())return;}
+      if(work){await tsay(`${a}たす${b}わ？`,id,voice);if(!alive())return;}
       async function combine(pieces,idx,n,phrase){
         const valid=pieces.filter(Boolean),x=dest[idx];
-        await tsay(phrase,id);if(!alive())return null;
+        await tsay(phrase,id,voice);if(!alive())return null;
         let total=valid.reduce((sum,p)=>sum+p.w,0)+Math.max(0,valid.length-1)*3,dx=Math.max(1,Math.min(359-total,x-total/2));
-        await Promise.all(valid.map((p,i)=>{const tx=dx+p.w/2;dx+=p.w+3;return moveTile(p,tx,y,id,700)}));
+        await Promise.all(valid.map((p,i)=>{const tx=dx+p.w/2;dx+=p.w+3;return moveTile(p,tx,y,id)}));
         if(!alive())return null;
         valid.forEach(p=>p.el.remove());
         // 数とタイルの変換は同じ描画フレーム。囲み・まとめ直す演出は入れない。
         const canonical=tileGroup(tutorialCanvas,n,x,y,unit);fillDemo(idx,n);
-        await tsay(String(n),id);return canonical;
+        await tsay(String(n),id,voice);return canonical;
       }
       if(!work){
         await combine([ah,bh,ao,bo],0,v.sum,`${a}たす${b}わ`);
@@ -1497,15 +1334,15 @@ function judgeIfReady(isCorrect){
     return !!session&&tutorialEligible(session.level,session.sub,progress.day);
   }
   function closeTutorial(){
+    if(!tutorialAudio)return;
     tstop();tutorialAudio=false;cancelSpeech(false);audioSessionSetup(true);
     $('macho-tutorial-overlay').hidden=true;
   }
-  // チュートリアルも state.current の問題のひとつ。
-  // 再生・次の問題も presentWithTTS / nextQuestion に戻す。
+  // チュートリアルは同じ画面をユーザー操作で再生、または通常問題へ進む。
   $('macho-tutorial-replay').addEventListener('click',()=>{
     if(state.current?.kind!=='tutorial'||!tutorialButtons.classList.contains('ready'))return;
     const token=++state.ttsToken;
-    presentWithTTS({...state.current,replay:true},token);
+    tplay(state.current.level,token);
   });
   $('macho-tutorial-next').addEventListener('click',()=>{
     if(state.current?.kind!=='tutorial'||!tutorialButtons.classList.contains('ready'))return;
@@ -1514,19 +1351,8 @@ function judgeIfReady(isCorrect){
     closeTutorial();beginQuestionCountdown();
   });
 
-/* 引き算ザムライ原本と同じSTART入口 / warmup → startFlow */
-['btn-start','btn-restart','restartBtn'].forEach(id=>{
-  $(id)?.addEventListener('click',()=>{
-    if(!syncCanStart())return;
-    startFlow('challenge');
-  },{passive:true});
-});
-function stopQuiz(){
-  cancelSpeech();
-  state.inGame=false;state.starting=false;
-  goHome();
-}
-window.stopQuiz=stopQuiz;
+// START ボタンはすべて同じ入口。
+START_BUTTON_IDS.forEach(id=>$(id)?.addEventListener('click',startFlow,{passive:true}));
 document.addEventListener('visibilitychange',()=>{
   if(!session)return;
   if(document.hidden){clearHint();pause();saveActive();if(syncAccount?.dirty)syncFlush();}

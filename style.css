@@ -3,7 +3,7 @@
 
 :root{
   --bg:#fff7e6;--card:#fff;--text:#111827;--muted:#64748b;
-  --red:#ef4444;--blue:#3b82f6;--ink:#073047;
+  --ink:#073047;
   --logo-red:#ef4444;--btn-outline:#111827;
   --overlay-bg:rgba(0,0,0,.5);--card-bg:#fff4dd;
   --accent-red:#f97316;--accent-red-dark:#c2410c;
@@ -70,7 +70,7 @@ body.is-home{
   box-shadow:0 10px 26px rgba(0,0,0,.22);color:var(--ink);
   display:flex;flex-direction:column;align-items:center;position:relative;z-index:1;
 }
-.card-header{width:100%;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+
 .card-lv{display:inline-flex;align-items:baseline;gap:4px}
 .lv-label{font-size:18px;font-weight:700;letter-spacing:.04em}
 .lv-num{font-size:35px;font-weight:800;color:var(--logo-red)}
@@ -124,26 +124,16 @@ body.is-home{
 .btn:active{transform:scale(.98)}
 .btn[disabled]{opacity:.6;pointer-events:none}
 #page-quiz .card-body{display:flex;flex-direction:column;min-height:60vh}
-.quiz-title{display:none}
+
 .quiz-top{display:flex;flex-direction:column;justify-content:center;min-height:265px;gap:4px}
 .quiz-bottom{margin-top:auto}
-#question{text-align:center}
-.display{font-variant-numeric:tabular-nums;font-weight:800}
-.big{font-size:56px}
+
 .countdown{text-align:center;font-size:72px;font-weight:800}
 .mini-pad{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
 .mini-pad .mini{
   flex:1 1 calc(20% - 6px);min-width:44px;max-width:100px;
   padding:8px 0;font-size:16px;border-radius:999px;color:#0f172a;
 }
-.quit-wrap{display:none}
-.grid25-wrap{display:flex;justify-content:center}
-.grid25{display:grid;grid-template-columns:repeat(5,48px);grid-auto-rows:48px;gap:0;justify-content:center;margin:6px auto}
-.cell{width:48px;height:48px;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center;position:relative}
-.dotR,.dotB{width:28px;height:28px;border-radius:50%}
-.dotR{background:var(--red)}.dotB{background:var(--blue)}
-@keyframes dotPop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
-.dotAnim{animation:dotPop .18s ease-out forwards}
 
 /* RECORDSとSETTINGS（LEVELSページは削除済み） */
 .log-table{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -195,12 +185,6 @@ body.is-home{
   display:flex;flex-direction:column;align-items:stretch;justify-content:center;
   color:#0f172a;
 }
-#page-quiz .mc-line{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr) 20px minmax(0,1fr);
-  align-items:center;gap:2px;
-}
-#page-quiz .mc-op{text-align:center;font-size:23px;font-weight:800}
 #page-quiz .mc-term{
   height:50px;min-width:0;position:relative;display:flex;
   justify-content:center;align-items:center;border-radius:10px;isolation:isolate;
@@ -217,51 +201,6 @@ body.is-home{
 }
 #page-quiz .mc-digits span{text-align:center}
 #page-quiz .mc-digits .blank{visibility:hidden}
-#page-quiz .mc-question .mc-digits{font-size:36px}
-#page-quiz .mc-art,#page-quiz .mc-art-top{
-  position:absolute;z-index:0;pointer-events:none;display:flex;
-  align-items:center;justify-content:center;
-}
-#page-quiz .mc-art{inset:0;opacity:.95}
-#page-quiz .mc-art-top{
-  bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
-  width:78px;height:43px;
-}
-#page-quiz .mc-art svg,#page-quiz .mc-art-top svg{width:78px;height:43px}
-#page-quiz .mc-topspace{height:53px}
-#page-quiz .mc-question{margin-bottom:4px}
-#page-quiz .mc-work+.mc-work{margin-top:5px}
-#page-quiz .mc-work.gray .mc-given .mc-digits,
-#page-quiz .mc-work.gray .mc-op:not(.mc-equals){color:#bec4cc;text-shadow:none}
-#page-quiz .mc-work.hide-terms .mc-given,
-#page-quiz .mc-work.hide-terms .mc-op{visibility:hidden}
-#page-quiz .mc-rule{
-  width:calc((100% - 44px)/3);border-top:2px solid #53627a;
-  margin:6px 0 2px auto;
-}
-#page-quiz .mc-result{display:flex;justify-content:flex-end}
-#page-quiz .mc-result .mc-term{width:calc((100% - 44px)/3)}
-#page-quiz .mc-sum-plus{
-  display:none;position:absolute;left:1px;top:50%;transform:translateY(-50%);
-  z-index:3;font-size:16px;font-weight:800;line-height:1;
-}
-#page-quiz .mc-sum-plus.show{display:block}
-#page-quiz .mc-term.flash{
-  background:#ffe69e!important;box-shadow:0 0 0 3px #facc15,0 0 18px #ffe080;
-}
-
-/* 一桁のミス時のマス補習 */
-#page-quiz #macho-helper{width:100%}
-#page-quiz .macho-helper-note{text-align:center;font-weight:800;font-size:16px;margin:4px 0}
-#page-quiz .macho-helper-equation{text-align:center;font-size:42px;font-weight:800;margin-top:18px}
-#page-quiz #macho-helper-grid{
-  display:grid;grid-template-columns:repeat(5,48px);
-  justify-content:center;margin:10px auto;max-width:100%;
-}
-#page-quiz #macho-helper-grid .cell{width:48px;height:48px}
-#page-quiz #macho-helper-grid .dotR,
-#page-quiz #macho-helper-grid .dotB{width:28px;height:28px;border-radius:50%}
-
 /* 1日10セット終了の達成画面 */
 #macho-day-overlay{
   position:fixed;inset:0;z-index:10001;display:none;
@@ -289,10 +228,9 @@ body.is-home{
   #calc-main{padding:64px 8px 16px}
   #page-quiz.card{padding-top:6px;padding-bottom:10px}
   #page-quiz .mc-digits{font-size:28px}
-  #page-quiz .mc-question .mc-digits{font-size:32px}
+
   #page-quiz .mc-term{height:46px}
-  #page-quiz #macho-helper-grid{grid-template-columns:repeat(5,43px)}
-  #page-quiz #macho-helper-grid .cell{width:43px;height:43px}
+
   .clear-card{padding:75px 18px 24px}
   .clear-hero{height:145px;top:-19%}
   .clear-star{width:60px;height:60px}
@@ -304,8 +242,7 @@ body.is-home{
 /* iPhone: 二桁目の0も一回のタッチで入力 */
 .mini-pad .mini { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 
-
-/* 7. チュートリアル専用画面 */
+/* チュートリアル専用画面 */
 #macho-tutorial-overlay[hidden]{display:none!important}
 .macho-tutorial-overlay{position:fixed;inset:0;z-index:9999;overflow:auto;
   background:#fff9ee;display:flex;flex-direction:column;justify-content:center;
@@ -315,6 +252,7 @@ body.is-home{
   border-radius:17px;border:1px solid #e6dfd5}
 .macho-tutorial-heading{font-size:16px;text-align:center;font-weight:900;min-height:22px;letter-spacing:.02em;color:#dc741e}
 .macho-tutorial-shell svg{display:block;width:100%;height:auto;overflow:visible}
+#macho-tutorial-audio-status{margin:4px 8px;color:#92400e;font-size:13px;text-align:center}
 .macho-tutorial-actions{display:flex;gap:8px;justify-content:center;visibility:hidden;min-height:50px;margin-top:10px}
 .macho-tutorial-actions.ready{visibility:visible}
 .macho-tutorial-actions button{flex:1;min-height:48px;padding:8px 3px;border:2px solid #1f2937;
@@ -323,7 +261,7 @@ body.is-home{
 .macho-tutorial-actions button.next{background:#f97316;color:#fff;box-shadow:0 3px 0 #1f2937}
 .macho-tutorial-actions button:active{transform:translateY(2px)}
 
-/* 8. SETTINGSの説明（以前の「説明つき版」を復元） */
+/* SETTINGS の説明 */
 .mc-guide{margin-top:26px;padding:16px 14px;background:#fffaf1;border:1px solid #e9ddc9;border-radius:15px;color:#30435a;font-size:13px;line-height:1.75}
 .mc-guide h3{font-size:15px;margin:16px 0 6px;color:#af581c}
 .mc-guide h3:first-child{margin-top:0}
@@ -331,11 +269,7 @@ body.is-home{
 .mc-level-guide{display:grid;grid-template-columns:42px 1fr;gap:6px 9px;margin:8px 0 14px}
 .mc-level-guide dt{font-weight:900;color:#be621c}
 .mc-level-guide dd{margin:0}
-/* 9. チュートリアル前の音声案内。読み上げ終了まで図は出さない */
-.macho-tutorial-intro{max-width:360px;min-height:255px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:18px auto 25px;padding:22px 16px;text-align:center;gap:25px}
-.macho-tutorial-intro .intro-kicker{font-size:17px;font-weight:900;color:#e8781f}
-.macho-tutorial-intro .intro-main{font-size:clamp(21px,6vw,27px);line-height:1.9;font-weight:900;color:#263750}
-.macho-tutorial-intro[hidden],#macho-tutorial-svg[hidden]{display:none!important}
+#macho-tutorial-svg[hidden]{display:none!important}
 
 /* Login and sync */
 #page-sync [hidden]{display:none!important}
@@ -418,7 +352,7 @@ body.is-home .main-area{margin-top:clamp(12px,4vh,34px)}
 .page-title{color:#1454ab}
 .btn{border-color:var(--macho-navy);color:var(--macho-navy);background:#fff;box-shadow:0 2px 0 #c0d7f4}
 .btn:active{box-shadow:none}
-#page-quiz .quiz-meta{color:#325787;font-weight:800}
+
 #page-quiz .countdown{color:var(--macho-blue)}
 #page-quiz .mc-term.mc-input{background:#f4f8ff;border-color:#d2deef}
 #page-quiz .mc-term.mc-input.active{border-color:var(--macho-blue);background:#e5f1ff}
@@ -438,7 +372,7 @@ body.is-home .main-area{margin-top:clamp(12px,4vh,34px)}
 #macho-day-overlay .mc-day-home{background:var(--accent-red);border-color:var(--macho-navy);box-shadow:0 3px 0 var(--macho-navy)}
 .macho-tutorial-overlay{background:linear-gradient(165deg,#d9eeff,#f1f7ff)}
 .macho-tutorial-shell{border-color:var(--macho-border);box-shadow:0 8px 20px #164f8520}
-.macho-tutorial-heading,.macho-tutorial-intro .intro-kicker{color:#1454ab}
+.macho-tutorial-heading{color:#1454ab}
 .macho-tutorial-actions button{border-color:var(--macho-navy);color:var(--macho-navy)}
 .macho-tutorial-actions button.next{background:var(--accent-red);color:#fff;box-shadow:0 3px 0 var(--macho-navy)}
 @media(max-width:420px){
@@ -577,7 +511,7 @@ body.is-home #btn-start:disabled{opacity:.6;cursor:default}
 .overlay-item{color:#fff4da}
 .overlay-item+.overlay-item{border-color:#78613f}
 .btn{border-color:#273143;color:#172331;background:#fff;box-shadow:0 2px 0 #d4c1a4}
-#page-quiz .quiz-meta{color:#775327}
+
 #page-quiz .countdown{color:#ad6820}
 #page-quiz .mc-term.mc-input.active{border-color:#bc790d;background:#fff1cf}
 #page-quiz .mini-pad .mini{border-color:#283243;background:linear-gradient(#fff,#fffbf4);box-shadow:0 3px 0 #cabb9e}
@@ -606,7 +540,7 @@ body.is-home #btn-start:disabled{opacity:.6;cursor:default}
 #macho-day-overlay .mc-day-home{background:#f6b544;color:#221406;border-color:#9b6019;box-shadow:0 3px 0 #593a13}
 .macho-tutorial-overlay{background:linear-gradient(155deg,#101828,#273348)}
 .macho-tutorial-shell{border-color:#d4aa57;box-shadow:0 8px 20px #0005}
-.macho-tutorial-heading,.macho-tutorial-intro .intro-kicker{color:#91601b}
+.macho-tutorial-heading{color:#91601b}
 .macho-tutorial-actions button.next{background:#f6b544;color:#241406;box-shadow:0 3px 0 #5f431e}
 body.is-home .lv-num.is-max{font-size:clamp(22px,4.7dvh,41px);letter-spacing:-.085em}
 body.is-home .card-count.is-complete{font-size:clamp(13px,2.4dvh,22px)}
@@ -709,37 +643,7 @@ body:not(.is-home) .top-ui{z-index:980;pointer-events:none}
 body:not(.is-home) .top-ui .hamburger-btn{pointer-events:auto}
 body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dvh,46px);letter-spacing:0}
 
-/* 読み上げを利用できない端末でもチュートリアルを続ける */
-
-/* ①〜④：十の合計と一の合計を横一列に配置。①も入力は3か所。 */
-.mc-horizontal{
-  display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);
-  align-items:end;gap:3px;width:100%;font-variant-numeric:tabular-nums;
-}
-.mc-horizontal-question,.mc-horizontal .mc-op{
-  display:flex;align-items:center;justify-content:center;height:46px;
-  white-space:nowrap;font-size:clamp(15px,4.7vw,23px);font-weight:800;line-height:1;
-}
-.mc-horizontal-question{justify-content:flex-end}
-.mc-horizontal-part{min-width:0}
-.mc-horizontal-hint{
-  text-align:center;white-space:nowrap;font-size:clamp(11px,3.2vw,16px);
-  font-weight:800;line-height:1.4;margin-bottom:4px;
-}
-.mc-horizontal-hint.gray{color:#a0a7b1}
-.mc-horizontal-hint.invisible{visibility:hidden}
-.mc-horizontal-art{height:38px;display:flex;align-items:center;justify-content:center}
-.mc-horizontal-art:empty{display:none}
-.mc-horizontal-art svg{width:100%;height:100%}
-#page-quiz .mc-horizontal .mc-term{height:46px;border-radius:7px}
-#page-quiz .mc-horizontal .mc-digits{font-size:clamp(15px,4.7vw,25px);grid-template-columns:repeat(3,.9ch);width:2.7ch;text-shadow:none}
-#page-quiz .mc-horizontal .mc-op{font-size:clamp(15px,4vw,22px)}
-.mc-tutorial-result{height:46px;border:1px solid #d4bb91;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:clamp(16px,4.8vw,24px);font-weight:800}
-.macho-tutorial-summary{margin:8px 0 4px}
-.macho-tutorial-summary[hidden]{display:none!important}
-
-
-/* AC curriculum: a single shared horizontal equation, main digits all 32px. */
+/* 通常問題とチュートリアルの共通横式（32px） */
 #page-quiz .macho-calculation{width:100%;max-width:355px}
 .mc-equation-fit{width:min(100%,355px);margin:0 auto;display:flex;justify-content:center;overflow:visible}
 .mc-new-equation{flex:none;width:max-content;display:flex;align-items:center;justify-content:center;gap:2px;transform-origin:center center;font-size:32px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;color:#15202e;padding-top:23px}
@@ -763,7 +667,6 @@ body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dv
 #macho-tutorial-equation .mc-new-equation{padding-top:8px}
 #macho-tutorial-svg{width:min(100%,355px);margin:0 auto;overflow:visible}
 #macho-tutorial-overlay .macho-tutorial-shell{max-width:355px;padding:11px 2px 15px;flex-shrink:0;margin-block:auto}
-#page-quiz #macho-helper-grid.large-help{display:block;width:100%;max-width:300px}
-#page-quiz #macho-helper-grid.large-help svg{display:block;width:100%;height:auto}
+
 #clearOverlay .mc-set-status{font-size:clamp(11px,1.8dvh,16px);line-height:1.2;color:#ffdb80;font-weight:800;text-shadow:none}
 @media(prefers-reduced-motion:reduce){.mc-new-equation .mc-focus,.mc-new-equation .mc-combine{animation:none}}

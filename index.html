@@ -2,19 +2,12 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <!--
-    たしざんマッチョ｜2026-11-17 更新
-    ひきざんざむらい改修版ベース・本棚/LEVELS/STRONG等を削除
-    画像はリポジトリ内のassetsを使用。
-    CodePen Projects：index.html / style.css / script.js
-  -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>たしざんマッチョ</title>
-  <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
-  <link rel="stylesheet" href="./style.css?v=10">
-  <script src="./script.js?v=16" defer></script>
+  <link rel="stylesheet" href="./style.css?v=17">
+  <script src="./script.js?v=17" defer></script>
 </head>
 <body>
 <header class="top-ui">
@@ -72,21 +65,12 @@
   <div id="calc-main">
 <section id="page-quiz" class="card hidden">
       <div class="card-body">
-        <h2 class="page-title quiz-title">QUIZ</h2>
         <div class="quiz-top">
-          <div class="quiz-meta sm muted"><span id="level-indicator"></span></div>
-          <div class="display big" id="question">
-            <span id="exprL"></span> ＝ <span id="answerInline"></span>
-          </div>
           <div id="countdown" class="countdown"></div>
-          <div class="grid25-wrap"><div id="grid25" class="grid25"></div></div>
-          <!-- JavaScriptがここにたしざんの式・補習画面を追加します -->
+          <div id="macho-calc" class="macho-calculation hidden"></div>
         </div>
         <div class="quiz-bottom">
           <div id="mini-pad" class="mini-pad"></div>
-          <div class="quit-wrap" style="margin-top:8px;text-align:center">
-            <button type="button" class="btn" onclick="stopQuiz()">⏹ やめる</button>
-          </div>
         </div>
       </div>
     </section>
@@ -96,7 +80,6 @@
       <div id="result-performance" class="md" style="margin-top:8px">
         <div>平均タイム：<strong><span id="avg-time">0.00</span> 秒</strong></div>
         <div class="stars" id="star-line">☆☆☆</div>
-        <div id="star-note" class="sm muted"></div>
       </div>
       <div class="start-wrap" style="display:flex;justify-content:center;margin-top:12px">
         <button type="button" id="btn-restart" class="start-btn start-btn-sub">
@@ -112,13 +95,12 @@
 
     <section id="page-logs" class="card hidden">
       <h2 class="page-title">RECORDS</h2>
-      <div class="row" style="margin-bottom:8px">
-        <button type="button" class="btn" id="copy-logs">コピペ</button>
-      </div>
+      <p class="mc-record-caption">1セット7問。今日の記録は進行中も表示されます。</p>
+      <div class="row"><button type="button" id="copy-logs" class="btn">記録をコピー</button></div>
       <table class="log-table" id="log-table">
         <thead><tr>
-          <th>日付</th><th>問題数</th><th>レベル</th><th>形式</th>
-          <th>図</th><th>結果</th><th>平均</th><th>ミス</th>
+          <th>日付</th><th>問題数</th><th>レベル</th><th>セット</th>
+          <th>形式</th><th>結果</th><th>1問平均</th><th>ミス</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -164,7 +146,7 @@
           <dt>Lv.7</dt><dd>両方の繰り上がり：78＋65、97＋8 ／ 途中式 7秒・暗算 4秒</dd>
           <dt>Lv.8</dt><dd>3桁＋2桁（4桁の答えも含む）：235＋81 ／ 途中式 8.5秒・暗算 5秒</dd>
         </dl>
-        <p>Lv.8の暗算に合格したら全15ステージクリアです。途中式で3秒入力が止まると計算する桁が光ります。</p>
+        <p>Lv.8の暗算に合格したら全15ステージクリアです。Lv.1では2秒、途中式では3秒入力が止まると計算する桁が光ります。</p>
         <h3>操作・補習・設定</h3>
         <p>数字ボタンで答えを入力し、⌫で1文字戻します。間違えた欄だけもう一度入力します。一度でも間違えた問題は合格判定ではミスになります。</p>
         <p>チュートリアル中はBGMを止め、問題に進むと再開します。通常問題では読み上げを行わず、通常問題では補助式も表示しません。クリア時の応援音声と効果音はそのままです。</p>
