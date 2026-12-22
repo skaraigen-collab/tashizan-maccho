@@ -308,8 +308,8 @@ body.is-home{
 /* 7. チュートリアル専用画面 */
 #macho-tutorial-overlay[hidden]{display:none!important}
 .macho-tutorial-overlay{position:fixed;inset:0;z-index:9999;overflow:auto;
-  background:#fff9ee;display:flex;flex-direction:column;justify-content:flex-start;
-  align-items:center;padding:15px 8px calc(30px + env(safe-area-inset-bottom));
+  background:#fff9ee;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;padding:max(15px,env(safe-area-inset-top)) 8px max(15px,env(safe-area-inset-bottom));
   font-family:Nunito,system-ui,-apple-system,'Noto Sans JP',sans-serif;color:#24384b}
 .macho-tutorial-shell{width:min(100%,460px);padding:11px 7px 15px;background:#fff;
   border-radius:17px;border:1px solid #e6dfd5}
@@ -710,9 +710,6 @@ body:not(.is-home) .top-ui .hamburger-btn{pointer-events:auto}
 body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dvh,46px);letter-spacing:0}
 
 /* 読み上げを利用できない端末でもチュートリアルを続ける */
-.macho-tutorial-caption{margin:8px 4px 4px;color:#253b4a;text-align:center;font-size:clamp(15px,4vw,19px);font-weight:800;line-height:1.65;min-height:2em}
-.macho-tutorial-voice-retry{display:block;margin:6px auto;padding:9px 14px;border:1px solid #b78e43;border-radius:12px;background:#fff5dd;color:#513d20;font:inherit;font-weight:800;min-height:42px}
-.macho-tutorial-caption[hidden],.macho-tutorial-voice-retry[hidden]{display:none!important}
 
 /* ①〜④：十の合計と一の合計を横一列に配置。①も入力は3か所。 */
 .mc-horizontal{
@@ -765,7 +762,7 @@ body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dv
 #macho-tutorial-equation{width:min(100%,355px);margin:6px auto 0}
 #macho-tutorial-equation .mc-new-equation{padding-top:8px}
 #macho-tutorial-svg{width:min(100%,355px);margin:0 auto;overflow:visible}
-#macho-tutorial-overlay .macho-tutorial-shell{max-width:355px;padding:11px 2px 15px}
+#macho-tutorial-overlay .macho-tutorial-shell{max-width:355px;padding:11px 2px 15px;flex-shrink:0;margin-block:auto}
 #page-quiz #macho-helper-grid.large-help{display:block;width:100%;max-width:300px}
 #page-quiz #macho-helper-grid.large-help svg{display:block;width:100%;height:auto}
 #clearOverlay .mc-set-status{font-size:clamp(11px,1.8dvh,16px);line-height:1.2;color:#ffdb80;font-weight:800;text-shadow:none}

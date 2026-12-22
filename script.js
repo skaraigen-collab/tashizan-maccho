@@ -290,7 +290,7 @@ function cancelSpeech(recover=true,status="cancelled"){
 async function speakJa(text,rate=1.1,options={}){
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return 'unavailable';
  if(speechActive)cancelSpeech(false);
- const gen=++speechGeneration;const voice=options.defaultVoice?null:await prepareVoices();
+ const gen=++speechGeneration;const voice=options.defaultVoice?null:(options.startTimeout?(state.jpVoice||pickJapaneseVoice()):await prepareVoices());
  if(gen!==speechGeneration||document.hidden)return 'cancelled';
  return new Promise(resolve=>{
   let timer,startTimer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
@@ -302,10 +302,10 @@ async function speakJa(text,rate=1.1,options={}){
   timer=setTimeout(timedOut,Math.max(4000,text.length*300));
   // Only tutorials block animation on speech. A missing start event must not hold the lesson.
   if(options.startTimeout)startTimer=setTimeout(()=>{audioTrace('TTS start timeout');timedOut();},options.startTimeout);
-  try{audioSessionSetup(true);if(options.startTimeout&&speechSynthesis.paused)speechSynthesis.resume();audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
+  try{audioSessionSetup(!options.startTimeout);if(options.startTimeout&&speechSynthesis.paused)speechSynthesis.resume();audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
  });
 }
-function warmupTTSOnce(){audioSessionSetup(true);prepareVoices().catch(()=>{});}
+function warmupTTSOnce(){try{window.speechSynthesis?.resume()}catch(_){}prepareVoices().catch(()=>{});}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVictoryFeedback();cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
 document.addEventListener('pointerdown',()=>{if(canPlayBgm()){audioSessionSetup();resumeBgm();}},{passive:true});
 if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{audioTrace('session statechange');if(navigator.audioSession.state!=='interrupted'&&canPlayBgm())scheduleBgmRecovery();});
@@ -431,9 +431,9 @@ state.retryPhase = null;
 
   try{
     cancelSpeech(false);
- stopBgm();   state.inGame=false;
-    startBgm();
-    ensureAudio(); // STARTの操作中、BGMの開始後に効果音を準備する
+    stopBgm();state.inGame=false;
+    // ユーザー操作中に効果音の準備だけ行う。BGMはカウントダウン後まで再生しない。
+    ensureAudio();
     if(syncAccount&&!await syncNow(false)){
       stopBgm();navigate('#sync');alert('同期状況を確認してください。');return;
     }
@@ -948,7 +948,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     if(activeSaveTimer!==null){clearTimeout(activeSaveTimer);activeSaveTimer=null}
     if(!session||progress.day?.completed||session.qIdx>=PER_SET||session.setIdx!==progress.day.sets.length||session.qIdx!==progress.day.partial.length)return;
     // Reopening an unfinished tutorial must not be mistaken for resuming a calculation.
-    if(state.current?.kind==='tutorial'||(!state.current&&state.questions?.[0]?.kind==='tutorial'))return;
+    if(!state.current||state.current.kind==='tutorial'||state.countingDown)return;
     progress.day.active={inputLayout:4,step:session.step,typed:session.typed,miss:session.miss,helper:session.helper,helperText:session.helperText||'',helperTasks:session.helperTasks||[],helperIndex:session.helperIndex||0,elapsedMs:Math.round(timeNow())};
     save();
   }
@@ -963,7 +963,14 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     reconcile();
     session={level:progress.level,sub:progress.sub,plan:progress.day.plan,setIdx:progress.day.sets.length,
       qIdx:progress.day.partial.length,step:0,typed:'',miss:false,helper:false,helperText:'',helperTasks:[],helperIndex:0,restoring:false};
-    if(progress.day.active){Object.assign(session,progress.day.active);session.restoring=true;}
+    if(progress.day.active){
+      Object.assign(session,progress.day.active);session.restoring=true;
+      // 旧版で末尾0の直前に中断した回答も、新版ではそのまま完成扱いにする。
+      if(!session.helper&&session.sub==='A'&&session.step===0&&session.typed){
+        const value=String(vals().ts),prefix=value.slice(0,-1);
+        if(session.typed===prefix||session.typed===value){session.step=1;session.typed='';}
+      }
+    }
   }
 
 // 途中式のヒントは点灯のみ（読み上げなし）
@@ -990,8 +997,15 @@ function startQuizChallenge(){
   $('macho-helper').classList.add('hidden');
   $('macho-calc').classList.add('hidden');
   $('macho-calc').innerHTML='';
-  // チュートリアルも普通の問題も、全く同じカウントダウンから開始する。
-  countdownRun(nextQuestion);
+  state.countingDown=false;locked=true;state.justJudged=true;
+  $('countdown').textContent='';
+  if(tutorial)nextQuestion();else beginQuestionCountdown();
+}
+function beginQuestionCountdown(){
+  if(!session||!state.inGame||state.countingDown)return;
+  state.countingDown=true;state.justJudged=true;locked=true;
+  ensureAudio();prepareMedia();
+  countdownRun(()=>{state.countingDown=false;startBgm();nextQuestion();});
 }
 /* 引き算原本 nextQuestion を中心にした、共通の問題送り。 */
 function nextQuestion(){
@@ -1009,7 +1023,7 @@ function nextQuestion(){
   const token=state.ttsToken;
 
   if(state.current.kind==='tutorial'){
-    tutorialAudio=true;stopBgm();audioSessionSetup(true);
+    tutorialAudio=true;stopBgm();audioSessionSetup();
     state.justJudged=true; // 説明アニメ中だけ数字入力を受け付けない
     locked=true;
     $('macho-calc').classList.add('hidden');
@@ -1049,11 +1063,13 @@ function nextQuestion(){
     setTimeout(()=>el?.classList.remove('error'),230);
   }
   function input(key){
-    if(!session||locked||location.hash!=='#quiz')return;
+    if(!session||locked||state.countingDown||location.hash!=='#quiz')return;
     if(session.helper){helpKey(key);return}
     clearScheduledStepVoice();clearHint();
     resume();
-    const target=String(answers()[session.step]);
+    const full=String(answers()[session.step]);
+    // 最初の途中式欄は10を単位とした数だけ入力し、末尾の0を自動で完成させる。
+    const target=roundNow()!==6&&session.step===0&&full.endsWith('0')&&full.length>1?full.slice(0,-1):full;
     if(key==='⌫'){session.typed=session.typed.slice(0,-1);paint();scheduleHint();scheduleSaveActive();return}
     if(!/^\d$/.test(key))return;
     const next=session.typed+key;
@@ -1140,7 +1156,7 @@ function judgeIfReady(isCorrect){
     const ones={a:v.oa,b:v.ob,place:'ones'};
     if(session.level===1)return [tens];
     if(r===6)return [tens,ones].filter(t=>t.a+t.b>0);
-    if(r>=1&&r<=5){if(i===0)return [tens];if(i===1)return [ones];return [tens,ones].filter(t=>t.a+t.b>0)}
+    if(r>=1&&r<=5){if(i===0)return [tens];if(i===1)return [ones];return [{a:v.ts,b:v.os,place:'total'}]}
     return [];
   }
   function dots(a,b){
@@ -1153,22 +1169,23 @@ function judgeIfReady(isCorrect){
   function showHelpTask(){
     const task=session.helperTasks[session.helperIndex];if(!task)return;
     const left=task.place==='tens'?`${task.a*10}＋${task.b*10}`:`${task.a}＋${task.b}`;
-    document.querySelector('#macho-helper .macho-helper-note').textContent=`${left} → ${task.a}＋${task.b} でかんがえよう`;
+    document.querySelector('#macho-helper .macho-helper-note').textContent=task.place==='total'?'2つの こたえを たそう！':`${left} → ${task.a}＋${task.b} でかんがえよう`;
     $('macho-helper-formula').textContent=`${task.a} ＋ ${task.b} ＝`;
     $('macho-helper-value').textContent=session.helperText||'□';
     const grid=$('macho-helper-grid');
     grid.classList.toggle('large-help',task.a+task.b>25);
     if(task.a+task.b>25){
-      grid.innerHTML='<svg viewBox="0 0 240 90" role="img" aria-label="まとまりで計算"></svg>';
-      const svg=grid.querySelector('svg');tileGroup(svg,task.a,55,47);tileGroup(svg,task.b,185,47);
-      tsvg('text',{x:120,y:53,'font-size':22,'text-anchor':'middle',fill:'#1d2939'},svg).textContent='＋';
+      const unit=3,cy=Math.max(47,Math.max(tileMetrics(task.a,unit).height,tileMetrics(task.b,unit).height)-unit*5+5);
+      grid.innerHTML=`<svg viewBox="0 0 240 ${cy+unit*5+6}" role="img" aria-label="まとまりで計算"></svg>`;
+      const svg=grid.querySelector('svg');tileGroup(svg,task.a,55,cy,unit,240);tileGroup(svg,task.b,185,cy,unit,240);
+      tsvg('text',{x:120,y:cy+3,'font-size':22,'text-anchor':'middle',fill:'#1d2939'},svg).textContent='＋';
     }else grid.innerHTML=dots(task.a,task.b);
     helperView();saveActive();
   }
   function openHelp(restoring=false,tasks=[]){
     pause();cancelVoice();session.helper=true;
     if(!restoring){session.helperText='';session.typed='';session.helperTasks=tasks;session.helperIndex=0}
-    else if(!session.helperTasks?.length){session.helperTasks=helperPlan();session.helperIndex=0}
+    else if(!session.helperTasks?.length||(roundNow()!==6&&session.step===2&&session.helperTasks[0]?.place!=='total')){session.helperTasks=helperPlan();session.helperIndex=0;session.helperText='';}
     showHelpTask();
   }
   function helpKey(key){
@@ -1185,11 +1202,11 @@ function judgeIfReady(isCorrect){
     if(next!==target)return;
     if(session.helperIndex+1<session.helperTasks.length){session.helperIndex++;session.helperText='';showHelpTask();return}
     const r=roundNow();
-    const sameAnswer=session.level!==1&&r!==6&&[0,1].includes(session.step);
+    const sameAnswer=session.level!==1&&r!==6&&[0,1,2].includes(session.step);
     session.helper=false;session.helperTasks=[];session.helperIndex=0;session.helperText='';session.typed='';
     if(sameAnswer)session.step++;
-    display();normalView();saveActive();resume();scheduleHint();
-    if(session.step<answers().length)scheduleStepVoice();else judgeIfReady(true);
+    display();normalView();
+    if(session.step<answers().length){resume();saveActive();scheduleHint();scheduleStepVoice();}else judgeIfReady(true);
   }
 
 // 足し算ホーム・ステージ表示
@@ -1242,8 +1259,6 @@ function judgeIfReady(isCorrect){
       <div class="macho-tutorial-heading" id="macho-tutorial-level"></div>
       <div id="macho-tutorial-equation"></div>
       <svg id="macho-tutorial-svg" viewBox="0 0 360 100" role="img" aria-label="まとまりで計算するアニメーション"></svg>
-      <p id="macho-tutorial-caption" class="macho-tutorial-caption" hidden></p>
-      <button type="button" id="macho-tutorial-voice-retry" class="macho-tutorial-voice-retry" hidden>音声つきで もういちど</button>
       <div id="macho-tutorial-actions" class="macho-tutorial-actions">
         <button type="button" id="macho-tutorial-replay">もういちどみる</button>
         <button type="button" class="next" id="macho-tutorial-next">もんだいへすすむ</button>
@@ -1257,8 +1272,6 @@ function judgeIfReady(isCorrect){
   let tutorialRun=0;
   const tutorialCanvas=$('macho-tutorial-svg'),tutorialEquation=$('macho-tutorial-equation');
   const tutorialButtons=$('macho-tutorial-actions');
-  const tutorialCaption=$('macho-tutorial-caption');
-  const tutorialVoiceRetry=$('macho-tutorial-voice-retry');
   let tutorialSpeechUnavailable=false,tutorialUseDefaultVoice=false;
   function tsvg(tag,attr={},parent){
     const n=document.createElementNS(SVG_NS,tag);
@@ -1285,61 +1298,59 @@ function judgeIfReady(isCorrect){
       if(!alive())return;
       if(status==='ended')return;
       if(status==='cancelled'&&document.hidden)return;
-      tutorialSpeechUnavailable=true;
-      tutorialVoiceRetry.hidden=false;
-      audioTrace('tutorial caption fallback',status);
+      // 端末が音声未対応の場合だけ停止。初回の一時的な失敗で後続の音声まで失わない。
+      tutorialSpeechUnavailable=status==='unavailable';
+      audioTrace('tutorial speech unavailable',status);
     }
-    // Provide the same explanation in text if the device cannot speak. Pace short lines
-    // even when TTS failed immediately, without waiting for repeated OS timeouts.
-    tutorialCaption.textContent=str;
-    tutorialCaption.hidden=false;
+    // 音声非対応端末でも進めるように間を保つ。字幕の追加表示はしない。
     const readingMs=Math.min(4200,Math.max(850,str.length*100));
     await tsleep(Math.max(300,readingMs-(performance.now()-started)));
   }
   // Aと同じ横式を使用。下のタイルは値に応じた100・10・1の形で表示。
-  const CELL=4,ROD=4,PLATE=19,BLUE='#60a5fa',ORANGE='#fb923c',GOLD='#d6a346';
+  const CELL=4,BLUE='#60a5fa',ORANGE='#fb923c',GOLD='#d6a346';
   // 十の棒と一のタイルは、どのグループでも同じ下端（cy+20）に並べる。
   // 百の板も左から横に並べ、十と一は隣り合うように描画する。
   const TILE_GAP=3;
-  function tileMetrics(n){
-    const h=Math.floor(n/100),t=Math.floor(n%100/10),u=n%10;
-    const hw=h?Math.min(h,3)*(PLATE+1)-1:0,tw=t?t*(ROD+1)-1:0,uw=u?Math.min(3,u)*(CELL+1)-1:0;
-    const w=Math.max(3,hw+tw+uw+Math.max(0,[h,t,u].filter(Boolean).length-1)*TILE_GAP);
-    const height=Math.max(h?Math.ceil(h/3)*(PLATE+1)-1:0,t?CELL*10:0,u?Math.ceil(u/3)*(CELL+1)-1:0);
-    return {h,t,u,hw,tw,uw,w,height};
+  function tileMetrics(n,unit=CELL){
+    const h=Math.floor(n/100),t=Math.floor(n%100/10),u=n%10,plate=10*unit,gap=TILE_GAP;
+    // 百の板は最大2列にし、3枚目から上に積む。百・十・一の1マスは同じサイズ。
+    const hw=h?Math.min(h,2)*plate+(Math.min(h,2)-1)*gap:0;
+    const tw=t?t*unit+(t-1):0,uw=u?unit:0;
+    const w=Math.max(3,hw+tw+uw+Math.max(0,[h,t,u].filter(Boolean).length-1)*gap);
+    const height=Math.max(h?Math.ceil(h/2)*plate+(Math.ceil(h/2)-1)*gap:0,t?plate:0,u?u*unit:0);
+    return {h,t,u,hw,tw,uw,w,height,plate};
   }
-  function tileGroup(parent,n,cx,cy){
-    const {h,t,u,hw,tw,w,height}=tileMetrics(n);
+  function tileGroup(parent,n,cx,cy,unit=CELL,canvasWidth=360){
+    const {h,t,u,hw,tw,w,height,plate}=tileMetrics(n,unit);
     const group=tsvg('g',{'data-value':n,transform:`translate(${cx},${cy})`},parent);
-    const floor=CELL*5;
+    const floor=unit*5;
     let left=-w/2;
     for(let i=0;i<h;i++){
-      const x=left+(i%3)*(PLATE+1),y=floor-PLATE-Math.floor(i/3)*(PLATE+1);
-      tsvg('rect',{x,y,width:PLATE,height:PLATE,rx:.4,fill:GOLD,stroke:'#fff','stroke-width':.5},group);
-      for(let k=1;k<10;k++)tsvg('path',{d:`M${x+k*PLATE/10} ${y}v${PLATE} M${x} ${y+k*PLATE/10}h${PLATE}`,stroke:'#fff','stroke-width':.24},group);
+      const x=left+(i%2)*(plate+TILE_GAP),y=floor-plate-Math.floor(i/2)*(plate+TILE_GAP);
+      tsvg('rect',{x,y,width:plate,height:plate,rx:0,fill:GOLD,stroke:'#fff','stroke-width':.35},group);
+      for(let k=1;k<10;k++)tsvg('path',{d:`M${x+k*unit} ${y}v${plate} M${x} ${y+k*unit}h${plate}`,stroke:'#fff','stroke-width':.35},group);
     }
     if(h)left+=hw+TILE_GAP;
-    for(let i=0;i<t;i++)for(let k=0;k<10;k++)tsvg('rect',{x:left+i*(ROD+1),y:floor-CELL*10+k*CELL,width:ROD,height:CELL,fill:BLUE,stroke:'#fff','stroke-width':.35},group);
+    for(let i=0;i<t;i++)for(let k=0;k<10;k++)tsvg('rect',{x:left+i*(unit+1),y:floor-plate+k*unit,width:unit,height:unit,fill:BLUE,stroke:'#fff','stroke-width':.35},group);
     if(t)left+=tw+TILE_GAP;
-    for(let i=0;i<u;i++)tsvg('rect',{x:left+(i%3)*(CELL+1),y:floor-CELL-Math.floor(i/3)*(CELL+1),width:CELL,height:CELL,fill:ORANGE,stroke:'#fff','stroke-width':.3},group);
-    cx=Math.max(w/2+1,Math.min(359-w/2,cx));
+    for(let i=0;i<u;i++)tsvg('rect',{x:left,y:floor-unit*(i+1),width:unit,height:unit,fill:ORANGE,stroke:'#fff','stroke-width':.35},group);
+    cx=Math.max(w/2+1,Math.min(canvasWidth-1-w/2,cx));
     group.setAttribute('transform',`translate(${cx},${cy})`);
     return {el:group,x:cx,y:cy,w,h:height,value:n};
   }
-  function sourceWidth(high,one){
-    return (high?tileMetrics(high).w:0)+(one?tileMetrics(one).w:0)+(high&&one?TILE_GAP:0);
+  function sourceWidth(high,one,unit=CELL){
+    return (high?tileMetrics(high,unit).w:0)+(one?tileMetrics(one,unit).w:0)+(high&&one?TILE_GAP:0);
   }
   function sourcePositions(xa,xb,aw,bw){
     const clamp=(x,w)=>Math.max(1,Math.min(359-w,x));
     let la=clamp(xa-aw/2,aw),lb=clamp(xb-bw/2,bw);
-    // レベル8など幅が大きい場合にも、開始タイル同士は重ねない。
     if(lb<la+aw+TILE_GAP){const total=aw+bw+TILE_GAP;la=clamp((xa+xb-total)/2,total);lb=la+aw+TILE_GAP;}
     return [la,lb];
   }
-  function sourceTiles(parent,high,one,left,y){
-    const hw=high?tileMetrics(high).w:0,ow=one?tileMetrics(one).w:0;
-    const h=high?tileGroup(parent,high,left+hw/2,y):null;
-    const o=one?tileGroup(parent,one,left+hw+(high?TILE_GAP:0)+ow/2,y):null;
+  function sourceTiles(parent,high,one,left,y,unit=CELL){
+    const hw=high?tileMetrics(high,unit).w:0,ow=one?tileMetrics(one,unit).w:0;
+    const h=high?tileGroup(parent,high,left+hw/2,y,unit):null;
+    const o=one?tileGroup(parent,one,left+hw+(high?TILE_GAP:0)+ow/2,y,unit):null;
     return [h,o];
   }
   function moveTile(tile,x,y,id,duration=680,delay=0){
@@ -1371,58 +1382,57 @@ function judgeIfReady(isCorrect){
   async function tplay(lv,id){
     tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup(true);
     tutorialSpeechUnavailable=false;tutorialUseDefaultVoice=false;
-    tutorialCaption.hidden=true;tutorialVoiceRetry.hidden=true;
     tutorialButtons.classList.remove('ready');tutorialCanvas.replaceChildren();
     const alive=()=>id===tutorialRun&&id===state.ttsToken;
     const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
     tutorialEquation.innerHTML=equationMarkup(v,work);
     fitEquation(tutorialEquation);
     tutorialEquation.querySelector('[data-step="0"]').classList.add('active');
-    tutorialCanvas.setAttribute('viewBox','0 0 360 114');
+    const unit=lv===8?3:CELL; // Lv8も全タイル同じ縮尺で、100の板が収まるようにする。
+    tutorialCanvas.setAttribute('viewBox',lv===8?'0 0 360 125':'0 0 360 100');
     try{
       // 同じ式の直下。最初から両方の被加数のタイルを表示。
       const xa=centerInScene(tutorialEquation.querySelector('[data-operand="a"]'));
       const xb=centerInScene(tutorialEquation.querySelector('[data-operand="b"]'));
       const dest=[...tutorialEquation.querySelectorAll('[data-step]')].map(centerInScene);
-      const y=54;
-      const [la,lb]=sourcePositions(xa,xb,sourceWidth(v.ta,v.oa),sourceWidth(v.tb,v.ob));
-      const [ah,ao]=sourceTiles(tutorialCanvas,v.ta,v.oa,la,y),[bh,bo]=sourceTiles(tutorialCanvas,v.tb,v.ob,lb,y);
+      const y=lv===8?64:54;
+      const [la,lb]=sourcePositions(xa,xb,sourceWidth(v.ta,v.oa,unit),sourceWidth(v.tb,v.ob,unit));
+      const [ah,ao]=sourceTiles(tutorialCanvas,v.ta,v.oa,la,y,unit),[bh,bo]=sourceTiles(tutorialCanvas,v.tb,v.ob,lb,y,unit);
       // 導入の案内は不要。実際の計算から読み上げる。
       if(work){await tsay(`${a}たす${b}わ？`,id);if(!alive())return;}
       async function combine(pieces,idx,n,phrase){
         const valid=pieces.filter(Boolean),x=dest[idx];
-        const speech=tsay(phrase,id);
+        await tsay(phrase,id);if(!alive())return null;
         let total=valid.reduce((sum,p)=>sum+p.w,0)+Math.max(0,valid.length-1)*3,dx=Math.max(1,Math.min(359-total,x-total/2));
         await Promise.all(valid.map((p,i)=>{const tx=dx+p.w/2;dx+=p.w+3;return moveTile(p,tx,y,id,700)}));
         if(!alive())return null;
         valid.forEach(p=>p.el.remove());
         // 数とタイルの変換は同じ描画フレーム。囲み・まとめ直す演出は入れない。
-        const canonical=tileGroup(tutorialCanvas,n,x,y);fillDemo(idx,n);
-        await speech;if(!alive())return null;
+        const canonical=tileGroup(tutorialCanvas,n,x,y,unit);fillDemo(idx,n);
         await tsay(String(n),id);return canonical;
       }
       if(!work){
-        await combine([ah,bh,ao,bo],0,v.sum,`${a}たす${b}は`);
+        await combine([ah,bh,ao,bo],0,v.sum,`${a}たす${b}わ`);
       }else{
         demoFocus('[data-place="high"]');
-        const high=await combine([ah,bh],0,v.ts,`${v.ta}たす${v.tb}は`);if(!alive())return;
+        const high=await combine([ah,bh],0,v.ts,`${v.ta}たす${v.tb}わ`);if(!alive())return;
         tutorialEquation.querySelector('[data-step="1"]').classList.add('active');
         demoFocus('[data-place="ones"]');
-        const ones=await combine([ao,bo],1,v.os,`${v.oa}たす${v.ob}は`);if(!alive())return;
+        const ones=await combine([ao,bo],1,v.os,`${v.oa}たす${v.ob}わ`);if(!alive())return;
         tutorialEquation.querySelector('[data-step="2"]').classList.add('active');
         demoFocus('[data-step="0"],[data-step="1"]');
-        await combine([high,ones],2,v.sum,`${v.ts}たす${v.os}は`);
+        await combine([high,ones],2,v.sum,`${v.ts}たす${v.os}わ`);
       }
       if(!alive())return;demoFocus(null);
     }catch(e){
       console.warn('Tutorial animation failed',e);
-      if(!alive())return;tutorialCaption.textContent='もういちど みるか、もんだいへ すすんでね。';tutorialCaption.hidden=false;
+      if(!alive())return;
     }
     if(!alive())return;
     tutorialButtons.classList.add('ready');
   }
   function tutorialNeeded(){
-    if(!session||session.level<1||session.level>8||progress.tutorialSeen.includes(session.level))return false;
+    if(!session||session.sub!=='A'||session.level<2||session.level>8||progress.tutorialSeen.includes(session.level))return false;
     const d=progress.day,a=d?.active;
     return !!(d&&d.partial.length===0&&(!a||(!a.step&&!a.typed&&!a.miss&&!a.helper)));
   }
@@ -1432,12 +1442,6 @@ function judgeIfReady(isCorrect){
   }
   // チュートリアルも state.current の問題のひとつ。
   // 再生・次の問題も presentWithTTS / nextQuestion に戻す。
-  tutorialVoiceRetry.addEventListener('click',()=>{
-    if(state.current?.kind!=='tutorial'||$('macho-tutorial-overlay').hidden)return;
-    cancelSpeech(false);
-    const token=++state.ttsToken;
-    presentWithTTS({...state.current,replay:true},token);
-  });
   $('macho-tutorial-replay').addEventListener('click',()=>{
     if(state.current?.kind!=='tutorial'||!tutorialButtons.classList.contains('ready'))return;
     const token=++state.ttsToken;
@@ -1447,8 +1451,7 @@ function judgeIfReady(isCorrect){
     if(state.current?.kind!=='tutorial'||!tutorialButtons.classList.contains('ready'))return;
     const d=progress.day;
     if(d&&!progress.tutorialSeen.includes(state.current.level)){progress.tutorialSeen.push(state.current.level);save();}
-    closeTutorial();startBgm();
-    nextQuestion();
+    closeTutorial();beginQuestionCountdown();
   });
 
 /* 引き算ザムライ原本と同じSTART入口 / warmup → startFlow */
