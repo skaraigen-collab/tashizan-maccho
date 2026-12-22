@@ -98,6 +98,8 @@ function getCell(row, col){
 // Electric Highway (チョコミント / OpenTracks). Packaged as game-only data.
 const BGM_FALLBACK_URL="https://otologic.jp/sounds/bgm/pre/tikara%20ga%20minagiru.mp3";
 let BGM_URL=BGM_FALLBACK_URL;
+// 説明音声は最大音量。BGM側を抑えて、端末音声との音量差を縮める。
+const BGM_VOLUME=.20;
 const BGM_PARTS=["./assets/arena-music-1.dat", "./assets/arena-music-2.dat", "./assets/arena-music-3.dat", "./assets/arena-music-4.dat", "./assets/arena-music-5.dat", "./assets/arena-music-6.dat"];
 const BGM_KEY="5ljqDe3awuTmLUCm/kiVOw==";
 const BGM_IV="L4P1PprhOXN7C7iM";
@@ -135,7 +137,7 @@ async function prepareArenaMusic(){
 }
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
 let tutorialAudio=false;
-let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
+let bgmAudio=null,bgmGain=null,bgmSource=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
 // Original victory fanfares; prepare asynchronously so START and BGM are unaffected.
 const VICTORY_FILES={normal:'./assets/clear-victory.mp3',champion:'./assets/clear-champion.mp3',day:'./assets/clear-day.mp3'};
@@ -229,19 +231,35 @@ function ensureAudio(){
 }
 function canPlayBgm(){return !tutorialAudio&&bgmWanted&&!document.hidden&&(state.starting||state.inGame||location.hash==='#quiz');}
 function prepareMedia(){
- if(!bgmAudio){bgmAudio=new Audio(BGM_URL);bgmAudio.preload='auto';bgmAudio.loop=true;bgmAudio.volume=.5;bgmAudio.addEventListener('pause',()=>{audioTrace('BGM pause');if(canPlayBgm())scheduleBgmRecovery();});for(const ev of ['playing','waiting','stalled','ended','error'])bgmAudio.addEventListener(ev,()=>audioTrace('BGM '+ev));}
+ if(!bgmAudio){
+   bgmAudio=new Audio(BGM_URL);bgmAudio.preload='auto';bgmAudio.loop=true;
+   // iOSではHTMLAudioElement.volumeが反映されない場合がある。
+   // ローカルのBGMはWeb AudioのGainNodeで確実に減衰。外部URLはCORSのため従来方式。
+   bgmAudio.volume=BGM_VOLUME;
+   if(audioCtx&&BGM_URL.startsWith('blob:')&&audioCtx.createMediaElementSource){
+     try{
+       const gain=audioCtx.createGain();gain.gain.value=BGM_VOLUME;
+       gain.connect(audioCtx.destination);
+       const source=audioCtx.createMediaElementSource(bgmAudio);
+       source.connect(gain);bgmGain=gain;bgmSource=source;bgmAudio.volume=1;
+       audioTrace('BGM gain',String(BGM_VOLUME));
+     }catch(e){audioTrace('BGM gain unavailable',String(e?.name||e));}
+   }
+   bgmAudio.addEventListener('pause',()=>{audioTrace('BGM pause');if(canPlayBgm())scheduleBgmRecovery();});
+   for(const ev of ['playing','waiting','stalled','ended','error'])bgmAudio.addEventListener(ev,()=>audioTrace('BGM '+ev));
+ }
  if(!correctSeAudio){correctSeAudio=new Audio(CORRECT_SE_URL);correctSeAudio.preload='auto';correctSeAudio.volume=.9;correctSeAudio.addEventListener('ended',scheduleBgmRecovery);}
 }
 function resumeBgm(){
  if(!canPlayBgm()||audioInterrupted()||!bgmAudio||!bgmAudio.paused||bgmPending)return;
- audioSessionSetup();audioTrace('BGM play request');
+ audioSessionSetup();if(bgmGain)ensureAudio();audioTrace('BGM play request');
  try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.then(()=>{audioTrace('BGM play resolved');if(!canPlayBgm())bgmAudio.pause();},e=>audioTrace('BGM play rejected',e?.name||'')).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
 }
 function scheduleBgmRecovery(){
  clearTimeout(bgmRetry);if(!canPlayBgm())return;
  bgmRetry=setTimeout(()=>{if(audioInterrupted())return;audioSessionSetup();resumeBgm();},100);
 }
-function startBgm(){if(tutorialAudio)return;audioSessionSetup(true);prepareMedia();bgmWanted=true;audioTrace('START');resumeBgm();}
+function startBgm(){if(tutorialAudio)return;audioSessionSetup(true);ensureAudio();prepareMedia();bgmWanted=true;audioTrace('START');resumeBgm();}
 function stopBgm(){audioTrace('intentional stop');bgmWanted=false;clearTimeout(bgmRetry);if(bgmAudio){try{bgmAudio.pause();bgmAudio.currentTime=0;}catch(_){}}}
 function playCorrectSe(){try{audioSessionSetup();prepareMedia();correctSeAudio.pause();correctSeAudio.currentTime=0;const p=correctSeAudio.play();if(p&&p.catch)p.catch(()=>{});}catch(_){}}
 function playBeep(f=440,d=200,type='sine',g=.06,delayMs=0){
@@ -346,7 +364,7 @@ async function presentWithTTS(q, token){
   const alive=()=>token===state.ttsToken;
   try{
     if(q.kind==='tutorial'){
-      await tplay(q.level,token,q.replay!==true);
+      await tplay(q.level,token);
       return;
     }
     // 通常問題・補習では読み上げない。チュートリアルとクリア時の応援のみ。
@@ -852,9 +870,9 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     const str=String(n),high=str.slice(0,-1),one=str.slice(-1);
     return `<span class="mc-operand" data-operand="${side}">${high?`<span data-place="high">${high}</span>`:''}<span data-place="ones">${one}</span></span>`;
   }
-  function equationMarkup(v,work,tutorial=false){
+  function equationMarkup(v,work){
     const op=(symbol)=>`<span class="mc-new-op">${symbol}</span>`;
-    const cell=(sum,step)=>`<div class="mc-new-part">${tutorial&&work&&step<2?`<div class="mc-new-hint" data-hint="${step}"></div>`:''}${term(sum,true,{step})}</div>`;
+    const cell=(sum,step)=>`<div class="mc-new-part">${term(sum,true,{step})}</div>`;
     return `<div class="mc-equation-fit"><div class="mc-new-equation${work?' work':' mental'}">${operand(v.a,'a')}${op('＋')}${operand(v.b,'b')}${op('＝')}${work?cell(v.ts,0)+op('＋')+cell(v.os,1)+op('＝')+cell(v.sum,2):cell(v.sum,0)}</div></div>`;
   }
   function fitEquation(root){
@@ -1280,30 +1298,49 @@ function judgeIfReady(isCorrect){
   }
   // Aと同じ横式を使用。下のタイルは値に応じた100・10・1の形で表示。
   const CELL=4,ROD=4,PLATE=19,BLUE='#60a5fa',ORANGE='#fb923c',GOLD='#d6a346';
-  function tileGroup(parent,n,cx,cy){
+  // 十の棒と一のタイルは、どのグループでも同じ下端（cy+20）に並べる。
+  // 百の板も左から横に並べ、十と一は隣り合うように描画する。
+  const TILE_GAP=3;
+  function tileMetrics(n){
     const h=Math.floor(n/100),t=Math.floor(n%100/10),u=n%10;
+    const hw=h?Math.min(h,3)*(PLATE+1)-1:0,tw=t?t*(ROD+1)-1:0,uw=u?Math.min(3,u)*(CELL+1)-1:0;
+    const w=Math.max(3,hw+tw+uw+Math.max(0,[h,t,u].filter(Boolean).length-1)*TILE_GAP);
+    const height=Math.max(h?Math.ceil(h/3)*(PLATE+1)-1:0,t?CELL*10:0,u?Math.ceil(u/3)*(CELL+1)-1:0);
+    return {h,t,u,hw,tw,uw,w,height};
+  }
+  function tileGroup(parent,n,cx,cy){
+    const {h,t,u,hw,tw,w,height}=tileMetrics(n);
     const group=tsvg('g',{'data-value':n,transform:`translate(${cx},${cy})`},parent);
-    const items=[];
-    for(let i=0;i<h;i++)items.push({type:100,col:i%3,row:Math.floor(i/3)});
-    const hw=h?Math.min(h,3)*(PLATE+1):0,hh=h?Math.ceil(h/3)*(PLATE+1):0;
-    const tw=t?t*(ROD+1):0,uw=u?Math.min(3,u)*(CELL+1):0;
-    const bottomH=Math.max(t?CELL*10:0,u?Math.ceil(u/3)*(CELL+1):0);
-    const w=Math.max(hw,tw+(t&&u?3:0)+uw),height=hh+(h&&(t||u)?4:0)+bottomH;
-    for(const it of items){
-      const x=-hw/2+it.col*(PLATE+1),y=-height/2+it.row*(PLATE+1);
+    const floor=CELL*5;
+    let left=-w/2;
+    for(let i=0;i<h;i++){
+      const x=left+(i%3)*(PLATE+1),y=floor-PLATE-Math.floor(i/3)*(PLATE+1);
       tsvg('rect',{x,y,width:PLATE,height:PLATE,rx:.4,fill:GOLD,stroke:'#fff','stroke-width':.5},group);
-      for(let k=1;k<10;k++){
-        tsvg('path',{d:`M${x+k*PLATE/10} ${y}v${PLATE} M${x} ${y+k*PLATE/10}h${PLATE}`,stroke:'#fff','stroke-width':.24},group);
-      }
+      for(let k=1;k<10;k++)tsvg('path',{d:`M${x+k*PLATE/10} ${y}v${PLATE} M${x} ${y+k*PLATE/10}h${PLATE}`,stroke:'#fff','stroke-width':.24},group);
     }
-    const by=-height/2+hh+(h&&(t||u)?4:0),bw=tw+(t&&u?3:0)+uw;
-    const x0=-bw/2;
-    for(let i=0;i<t;i++)for(let k=0;k<10;k++)tsvg('rect',{x:x0+i*(ROD+1),y:by+k*CELL,width:ROD,height:CELL,fill:BLUE,stroke:'#fff','stroke-width':.35},group);
-    for(let i=0;i<u;i++)tsvg('rect',{x:x0+tw+(t?3:0)+(i%3)*(CELL+1),y:by+bottomH-Math.ceil(u/3)*(CELL+1)+Math.floor(i/3)*(CELL+1),width:CELL,height:CELL,fill:ORANGE,stroke:'#fff','stroke-width':.3},group);
-    const width=Math.max(3,w);
-    cx=Math.max(width/2+1,Math.min(359-width/2,cx));
+    if(h)left+=hw+TILE_GAP;
+    for(let i=0;i<t;i++)for(let k=0;k<10;k++)tsvg('rect',{x:left+i*(ROD+1),y:floor-CELL*10+k*CELL,width:ROD,height:CELL,fill:BLUE,stroke:'#fff','stroke-width':.35},group);
+    if(t)left+=tw+TILE_GAP;
+    for(let i=0;i<u;i++)tsvg('rect',{x:left+(i%3)*(CELL+1),y:floor-CELL-Math.floor(i/3)*(CELL+1),width:CELL,height:CELL,fill:ORANGE,stroke:'#fff','stroke-width':.3},group);
+    cx=Math.max(w/2+1,Math.min(359-w/2,cx));
     group.setAttribute('transform',`translate(${cx},${cy})`);
-    return {el:group,x:cx,y:cy,w:width,h:height,value:n};
+    return {el:group,x:cx,y:cy,w,h:height,value:n};
+  }
+  function sourceWidth(high,one){
+    return (high?tileMetrics(high).w:0)+(one?tileMetrics(one).w:0)+(high&&one?TILE_GAP:0);
+  }
+  function sourcePositions(xa,xb,aw,bw){
+    const clamp=(x,w)=>Math.max(1,Math.min(359-w,x));
+    let la=clamp(xa-aw/2,aw),lb=clamp(xb-bw/2,bw);
+    // レベル8など幅が大きい場合にも、開始タイル同士は重ねない。
+    if(lb<la+aw+TILE_GAP){const total=aw+bw+TILE_GAP;la=clamp((xa+xb-total)/2,total);lb=la+aw+TILE_GAP;}
+    return [la,lb];
+  }
+  function sourceTiles(parent,high,one,left,y){
+    const hw=high?tileMetrics(high).w:0,ow=one?tileMetrics(one).w:0;
+    const h=high?tileGroup(parent,high,left+hw/2,y):null;
+    const o=one?tileGroup(parent,one,left+hw+(high?TILE_GAP:0)+ow/2,y):null;
+    return [h,o];
   }
   function moveTile(tile,x,y,id,duration=680,delay=0){
     if(!tile)return Promise.resolve();
@@ -1312,7 +1349,7 @@ function judgeIfReady(isCorrect){
       const go=()=>{const start=performance.now();
         function tick(now){if(id!==tutorialRun||id!==state.ttsToken){resolve();return;}
           const t=Math.min(1,(now-start)/duration),e=t*t*(3-2*t);
-          tile.el.setAttribute('transform',`translate(${fromX+(x-fromX)*e},${fromY+(y-fromY)*e-5*Math.sin(Math.PI*t)})`);
+          tile.el.setAttribute('transform',`translate(${fromX+(x-fromX)*e},${fromY+(y-fromY)*e})`);
           if(t<1)requestAnimationFrame(tick);else{tile.x=x;tile.y=y;resolve();}
         }requestAnimationFrame(tick);
       };if(delay)setTimeout(go,delay);else go();
@@ -1331,14 +1368,14 @@ function judgeIfReady(isCorrect){
     tutorialEquation.querySelectorAll('.mc-focus,.mc-combine').forEach(el=>el.classList.remove('mc-focus','mc-combine'));
     if(selector)tutorialEquation.querySelectorAll(selector).forEach(el=>el.classList.add(el.classList.contains('mc-term')?'mc-combine':'mc-focus'));
   }
-  async function tplay(lv,id,intro=true){
+  async function tplay(lv,id){
     tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup(true);
     tutorialSpeechUnavailable=false;tutorialUseDefaultVoice=false;
     tutorialCaption.hidden=true;tutorialVoiceRetry.hidden=true;
     tutorialButtons.classList.remove('ready');tutorialCanvas.replaceChildren();
     const alive=()=>id===tutorialRun&&id===state.ttsToken;
     const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
-    tutorialEquation.innerHTML=equationMarkup(v,work,true);
+    tutorialEquation.innerHTML=equationMarkup(v,work);
     fitEquation(tutorialEquation);
     tutorialEquation.querySelector('[data-step="0"]').classList.add('active');
     tutorialCanvas.setAttribute('viewBox','0 0 360 114');
@@ -1348,19 +1385,15 @@ function judgeIfReady(isCorrect){
       const xb=centerInScene(tutorialEquation.querySelector('[data-operand="b"]'));
       const dest=[...tutorialEquation.querySelectorAll('[data-step]')].map(centerInScene);
       const y=54;
-      function source(high,one,x){
-        const h=high?tileGroup(tutorialCanvas,high,x,high&&one?40:y):null;
-        const o=one?tileGroup(tutorialCanvas,one,x,high?89:y):null;
-        return [h,o];
-      }
-      const [ah,ao]=source(v.ta,v.oa,xa),[bh,bo]=source(v.tb,v.ob,xb);
-      if(intro){await tsay('あたらしいもんだいにチャレンジ！ やりかたをみてね。',id);if(!alive())return;}
-      await tsay(`${a}たす${b}わ？`,id);if(!alive())return;
+      const [la,lb]=sourcePositions(xa,xb,sourceWidth(v.ta,v.oa),sourceWidth(v.tb,v.ob));
+      const [ah,ao]=sourceTiles(tutorialCanvas,v.ta,v.oa,la,y),[bh,bo]=sourceTiles(tutorialCanvas,v.tb,v.ob,lb,y);
+      // 導入の案内は不要。実際の計算から読み上げる。
+      if(work){await tsay(`${a}たす${b}わ？`,id);if(!alive())return;}
       async function combine(pieces,idx,n,phrase){
         const valid=pieces.filter(Boolean),x=dest[idx];
         const speech=tsay(phrase,id);
         let total=valid.reduce((sum,p)=>sum+p.w,0)+Math.max(0,valid.length-1)*3,dx=Math.max(1,Math.min(359-total,x-total/2));
-        await Promise.all(valid.map((p,i)=>{const tx=dx+p.w/2;dx+=p.w+3;return moveTile(p,tx,y,id,700,i*110)}));
+        await Promise.all(valid.map((p,i)=>{const tx=dx+p.w/2;dx+=p.w+3;return moveTile(p,tx,y,id,700)}));
         if(!alive())return null;
         valid.forEach(p=>p.el.remove());
         // 数とタイルの変換は同じ描画フレーム。囲み・まとめ直す演出は入れない。
@@ -1372,11 +1405,9 @@ function judgeIfReady(isCorrect){
         await combine([ah,bh,ao,bo],0,v.sum,`${a}たす${b}は`);
       }else{
         demoFocus('[data-place="high"]');
-        tutorialEquation.querySelector('[data-hint="0"]').textContent=`${v.ta}＋${v.tb}`;
         const high=await combine([ah,bh],0,v.ts,`${v.ta}たす${v.tb}は`);if(!alive())return;
         tutorialEquation.querySelector('[data-step="1"]').classList.add('active');
         demoFocus('[data-place="ones"]');
-        tutorialEquation.querySelector('[data-hint="1"]').textContent=`${v.oa}＋${v.ob}`;
         const ones=await combine([ao,bo],1,v.os,`${v.oa}たす${v.ob}は`);if(!alive())return;
         tutorialEquation.querySelector('[data-step="2"]').classList.add('active');
         demoFocus('[data-step="0"],[data-step="1"]');
