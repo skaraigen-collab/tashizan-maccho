@@ -134,6 +134,7 @@ async function prepareArenaMusic(){
   }
 }
 const CORRECT_SE_URL="https://otologic.jp/sounds/se/pre2/Motion-Agility09-1.mp3";
+let tutorialAudio=false;
 let bgmAudio=null,correctSeAudio=null,audioCtx=null,bgmWanted=false,bgmPending=null,bgmRetry=0,speechGeneration=0,speechActive=null,voicePreparation=null;
 const activeBeeps=new Set();
 // Original victory fanfares; prepare asynchronously so START and BGM are unaffected.
@@ -209,7 +210,7 @@ function audioTrace(event,extra=''){
  const pre=document.getElementById('audio-debug-log');if(pre)pre.textContent=audioLog.slice(-12).join('\n');
 }
 function audioSessionSetup(force=false){
- try{const a=navigator.audioSession;if(a&&(force||a.type!==audioType))a.type=audioType;}catch(_){}
+ try{const a=navigator.audioSession;const type=tutorialAudio?'playback':audioType;if(a&&(force||a.type!==type))a.type=type;}catch(_){}
 }
 function audioInterrupted(){return navigator.audioSession?.state==='interrupted';}
 function installAudioDebug(){
@@ -226,7 +227,7 @@ function ensureAudio(){
  if(audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed'&&!audioInterrupted())audioCtx.resume().catch(()=>{});
  prepareVictoryBuffers();
 }
-function canPlayBgm(){return bgmWanted&&!document.hidden&&(state.starting||state.inGame||location.hash==='#quiz');}
+function canPlayBgm(){return !tutorialAudio&&bgmWanted&&!document.hidden&&(state.starting||state.inGame||location.hash==='#quiz');}
 function prepareMedia(){
  if(!bgmAudio){bgmAudio=new Audio(BGM_URL);bgmAudio.preload='auto';bgmAudio.loop=true;bgmAudio.volume=.5;bgmAudio.addEventListener('pause',()=>{audioTrace('BGM pause');if(canPlayBgm())scheduleBgmRecovery();});for(const ev of ['playing','waiting','stalled','ended','error'])bgmAudio.addEventListener(ev,()=>audioTrace('BGM '+ev));}
  if(!correctSeAudio){correctSeAudio=new Audio(CORRECT_SE_URL);correctSeAudio.preload='auto';correctSeAudio.volume=.9;correctSeAudio.addEventListener('ended',scheduleBgmRecovery);}
@@ -234,13 +235,13 @@ function prepareMedia(){
 function resumeBgm(){
  if(!canPlayBgm()||audioInterrupted()||!bgmAudio||!bgmAudio.paused||bgmPending)return;
  audioSessionSetup();audioTrace('BGM play request');
- try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.then(()=>audioTrace('BGM play resolved'),e=>audioTrace('BGM play rejected',e?.name||'')).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
+ try{const p=bgmAudio.play();if(p&&p.then){bgmPending=p;p.then(()=>{audioTrace('BGM play resolved');if(!canPlayBgm())bgmAudio.pause();},e=>audioTrace('BGM play rejected',e?.name||'')).finally(()=>{if(bgmPending===p)bgmPending=null;});}}catch(_){}
 }
 function scheduleBgmRecovery(){
  clearTimeout(bgmRetry);if(!canPlayBgm())return;
  bgmRetry=setTimeout(()=>{if(audioInterrupted())return;audioSessionSetup();resumeBgm();},100);
 }
-function startBgm(){audioSessionSetup(true);prepareMedia();bgmWanted=true;audioTrace('START');resumeBgm();}
+function startBgm(){if(tutorialAudio)return;audioSessionSetup(true);prepareMedia();bgmWanted=true;audioTrace('START');resumeBgm();}
 function stopBgm(){audioTrace('intentional stop');bgmWanted=false;clearTimeout(bgmRetry);if(bgmAudio){try{bgmAudio.pause();bgmAudio.currentTime=0;}catch(_){}}}
 function playCorrectSe(){try{audioSessionSetup();prepareMedia();correctSeAudio.pause();correctSeAudio.currentTime=0;const p=correctSeAudio.play();if(p&&p.catch)p.catch(()=>{});}catch(_){}}
 function playBeep(f=440,d=200,type='sine',g=.06,delayMs=0){
@@ -370,17 +371,7 @@ async function presentWithTTS(q, token){
   }catch{}
 }
 function questionSpeech(q){
-  const parts=[
-    {text:numJa(q.a)},{text:'たす'},{text:numJa(q.b)},{text:'わ？'}
-  ];
-  if(!session || session.level===1)return parts;
-  const v=vals(),r=roundNow();
-  if(r<=2&&session.step===0)parts.push(
-    {text:String(v.ta)},{text:'たす'},{text:String(v.tb)},{text:'わ？'}
-  );
-  else if(r<=2&&session.step===1)parts.push({text:String(v.oa)},{text:'たす'},{text:String(v.ob)},{text:'わ？'});
-  else if(r<=2&&session.step===2)parts.push({text:String(v.ts),glow:0},{text:'たす'},{text:String(v.os),glow:1},{text:'わ？'});
-  return parts;
+  return [{text:numJa(q.a)},{text:'たす'},{text:numJa(q.b)},{text:'わ？'}];
 }
 
 /* 引き算原本 buildMiniPad の onclick 方式を維持。入力先のみ足し算へ。 */
@@ -472,6 +463,7 @@ function render(){
   if(page!=='#finish'){stopVictoryFeedback();if(overlay)overlay.style.display='none';}
   if(page!=='#quiz'){
     if(state.inGame||state.starting)quizEpoch++;
+    if(tutorialAudio)closeTutorial();clearHint();
     state.inGame=false;
     state.starting=false;
     stopBgm();
@@ -499,56 +491,58 @@ function render(){
   function renderSettings(){
     const sel=$('macho-setting-stage');
     if(!sel)return;
-    sel.value=progress.level<=6?`${progress.level}-${progress.sub}`:'6-C';
-    $('macho-setting-note').textContent=`いま：${stageLabel()} ／ きょう ${progress.day.sets.length}セット おわったよ`;
+    sel.value=progress.level<=8?`${progress.level}-${progress.sub}`:'9-F';
+    $('macho-setting-note').textContent=`いま：${stageLabel()} ／ きょう ${progress.day.sets.length}セット おわったよ ／ 合格 ${stagePasses()}/5`;
   }
   function changeStage(){
     const raw=$('macho-setting-stage')?.value||'';
-    const match=/^([1-6])-([ABC])$/.exec(raw);
+    const match=/^([1-9])-([ACF])$/.exec(raw);
     if(!match)return;
     const lv=Number(match[1]),sub=match[2];
-    if(lv===1&&sub==='C')return;
-    if(!confirm(`きょうの学習をレベル${lv}-${sub}から始めますか？\n今日の途中経過はリセットされます（過去の記録は残ります）。`))return;
+    if(!validStage(lv,sub))return;
+    if(!confirm(`きょうの学習をレベル${lv}-${sub}から始めますか？\n今日の途中経過はリセットされます（過去の記録には保存します）。選択したステージの合格回数は0から始まります。`))return;
     transitionToken++;cancelVoice();pause();discardScheduledSave();session=null;stopBgm();
-    progress.level=lv;progress.sub=sub;progress.day=null;
+    archiveDay(progress.day);progress.level=lv;progress.sub=sub;progress.passes[stageKey(lv,sub)]=0;progress.tutorialSeen=progress.tutorialSeen.filter(x=>x!==lv);progress.day=null;
     reconcile();renderSettings();navigate('#home');
   }
   function collectRecordRows(){
     const rows=[],d=progress.day;
     if(d&&d.sets){
       d.sets.forEach((items,i)=>{
+        const meta=d.plan?.[i]||{}, legacy=!!meta.legacy;
         const sum=items.reduce((a,x)=>a+(x.ms||0),0);
-        rows.push({date:d.date,level:progress.level,sub:progress.sub,set:i+1,round:d.plan?.[i]?.round||'-',count:items.length,
-          avg:items.length?sum/items.length:0,miss:items.filter(x=>x.miss).length,status:'今日・完了'});
+        rows.push({date:d.date,level:meta.level??progress.level,sub:meta.sub??progress.sub,legacy,set:i+1,round:legacy?'旧':(meta.sub||progress.sub),count:items.length,
+          avg:items.length?sum/items.length:0,miss:items.filter(x=>x.miss).length,status:meta.passed===true?'合格':meta.passed===false?'未達成':'今日・完了'});
       });
       if(d.partial?.length){
-        const items=d.partial;
-        rows.push({date:d.date,level:progress.level,sub:progress.sub,set:d.sets.length+1,
-          round:d.plan?.[d.sets.length]?.round||'-',count:items.length,
-          avg:items.reduce((a,x)=>a+(x.ms||0),0)/items.length,
+        const items=d.partial,meta=d.plan?.[d.sets.length]||{};
+        rows.push({date:d.date,level:meta.level??progress.level,sub:meta.sub??progress.sub,legacy:!!meta.legacy,set:d.sets.length+1,
+          round:meta.sub||progress.sub,count:items.length,avg:items.reduce((a,x)=>a+(x.ms||0),0)/items.length,
           miss:items.filter(x=>x.miss).length,status:'今日・途中'});
       }
     }
     for(const h of progress.history||[]){
-      rows.push({date:h.date,level:h.level,sub:h.sub,set:'合計',round:'—',count:70,
-        avg:h.avgMs||0,miss:h.misses||0,status:h.passed?'進級条件達成':'練習完了'});
+      if(h.archiveId&&h.archiveId===d?.archiveId)continue;
+      rows.push({date:h.date,level:h.level,sub:h.sub,legacy:!h.curriculum||h.legacy,set:h.set??'合計',round:'—',count:h.count??70,
+        avg:h.avgMs||0,miss:h.misses||0,status:h.passed?'合格':'練習記録'});
     }
     return rows;
   }
+  function recordLevel(x){return x.legacy?(x.level===7?'旧暗算':`旧Lv.${x.level}-${x.sub}`):(x.level===9?'暗算編':`Lv.${x.level}-${x.sub}`)}
   function renderLogs(){
     const tbody=document.querySelector('#log-table tbody');
     if(!tbody)return;
     const rows=collectRecordRows();
-    tbody.innerHTML=rows.length?rows.map(x=>`<tr><td>${x.date.slice(5)}</td><td>${x.count}問</td><td>${x.level===7?'暗算':`Lv.${x.level}-${x.sub}`}</td><td>${x.set}</td><td>${x.round}</td><td>${x.status}</td><td>${(x.avg/1000).toFixed(2)}秒</td><td>${x.miss}</td></tr>`).join(''):
+    tbody.innerHTML=rows.length?rows.map(x=>`<tr><td>${x.date.slice(5)}</td><td>${x.count}問</td><td>${recordLevel(x)}</td><td>${x.set}</td><td>${x.round}</td><td>${x.status}</td><td>${(x.avg/1000).toFixed(2)}秒</td><td>${x.miss}</td></tr>`).join(''):
       '<tr><td colspan="8">まだ記録がありません。1問解くとここに記録されます。</td></tr>';
   }
   function recordText(){
-    return collectRecordRows().map(x=>`${x.date}  Lv.${x.level}-${x.sub}  セット${x.set}  ${x.count}問  1問平均${(x.avg/1000).toFixed(2)}秒  ミス${x.miss}  ${x.status}`).join('\n');
+    return collectRecordRows().map(x=>`${x.date}  ${recordLevel(x)}  セット${x.set}  ${x.count}問  1問平均${(x.avg/1000).toFixed(2)}秒  ミス${x.miss}  ${x.status}`).join('\n');
   }
   function renderWrong(){
     const list=$('wrong-list');if(!list)return;
-    const rows=progress.history.flatMap(h=>(h.wrongItems||[]).map(w=>({...w,miss:true,date:h.date})));
-    if(progress.day&&!progress.day.completed){
+    const rows=progress.history.filter(h=>!h.archiveId||h.archiveId!==progress.day?.archiveId).flatMap(h=>(h.wrongItems||[]).map(w=>({...w,miss:true,date:h.date})));
+    if(progress.day&&!progress.day.legacyCompleted){
       for(const a of progress.day.sets||[])for(const x of a)if(x.miss)rows.push({...x,date:progress.day.date});
       for(const x of progress.day.partial||[])if(x.miss)rows.push({...x,date:progress.day.date});
     }
@@ -558,9 +552,10 @@ function render(){
   }
   function showPerformance(avg){
     const clearHero=document.querySelector('.clear-hero');
-    if(clearHero)clearHero.src=HERO_IMAGES[Math.min(progress.level,6)];
+    if(clearHero)clearHero.src=HERO_IMAGES[Math.min(session?.level??progress.level,6)];
     $('avg-time').textContent=avg.toFixed(2);
-    let s=avg<=2.7?3:avg<=3.3?2:avg<=3.8?1:0;
+    const meta=progress.day.plan[progress.day.sets.length-1],limit=stageLimit(meta.level,meta.sub);
+    let s=meta.passed?(avg<=limit*.8?3:2):1;
     $('star-line').textContent='★'.repeat(s)+'☆'.repeat(3-s);
     $('clearTime').textContent=`${avg.toFixed(2)}秒`;
     document.querySelectorAll('.clear-star').forEach((el,i)=>{const filled=i===1?s>=2:i===0?s>=1:s>=3;el.classList.toggle('filled',filled);el.classList.toggle('empty',!filled)});
@@ -616,9 +611,11 @@ function render(){
 // 足し算マッチョから移植: 保存・問題プール・7問x10の学習計画
   const SAVE_KEY='tashizan_macho_zamurai_daily_v2';
   const PER_SET=7,PER_DAY=10;
-  const SCHEDULE_LV1_A=[1,1,1,1,1,6,6,6,6,6];
-  const SCHEDULE_A=[1,1,1,1,1,2,2,3,4,5];
-  const SCHEDULE_B=[1,2,3,4,5,5,5,5,5,5];
+  const LIMITS={1:{C:2},2:{A:5,C:3},3:{A:6.5,C:4},4:{A:5.5,C:3},5:{A:7,C:4},6:{A:6.5,C:4},7:{A:7,C:4},8:{A:8.5,C:5}};
+  const CURRICULUM=3;
+  const stageKey=(lv,sub)=>lv+'-'+sub;
+  const stageLimit=(lv,sub)=>LIMITS[lv]?.[sub]??Infinity;
+  const validStage=(lv,sub)=>lv===9?sub==='F':Number.isFinite(stageLimit(lv,sub));
   const pools=Object.create(null);
 /* ===== Account-isolated learning storage and revision-checked sync ===== */
 const SYNC_KEYS=[SAVE_KEY];
@@ -655,7 +652,7 @@ function syncRefresh(renderNow=true){
  syncUI();
 }
 function syncHasProgress(values){
- try{const p=JSON.parse(values[SAVE_KEY]||'null');return !!(p&&(p.level!==1||p.sub!=='A'||p.history?.length||p.day?.sets?.length||p.day?.partial?.length||p.day?.active||p.day?.tutorialSeenLevel));}
+ try{const p=JSON.parse(values[SAVE_KEY]||'null');return !!(p&&(p.level!==1||(p.curriculum===CURRICULUM?p.sub!=='C':p.sub!=='A')||Object.values(p.passes||{}).some(n=>n>0)||p.tutorialSeen?.length||p.history?.length||p.day?.sets?.length||p.day?.partial?.length||p.day?.active||p.day?.tutorialSeenLevel));}
  catch(_){return true;}
 }
 async function syncLoad(a,renderNow=true){
@@ -718,70 +715,110 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   function dayKey(d=new Date()){
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   }
-  function initial(){return {version:2,level:1,sub:'A',day:null,history:[]}}
+  function initial(){return {version:2,curriculum:CURRICULUM,level:1,sub:'C',passes:{},tutorialSeen:[],day:null,history:[]}}
   function load(){try{
     const p=JSON.parse(learningStorage.getItem(SAVE_KEY)||'null');
     if(p&&p.version===2&&Number.isInteger(p.level)&&p.sub&&Array.isArray(p.history))return p;
   }catch(e){}return initial()}
   function save(){try{learningStorage.setItem(SAVE_KEY,JSON.stringify(progress))}catch(e){console.warn('たしざん進捗の保存に失敗',e)}}
-  function stageAdvance(){
-    if(progress.level===1){if(progress.sub==='A')progress.sub='B';else{progress.level=2;progress.sub='A'};return}
-    if(progress.level===7)return;
-    if(progress.sub==='A')progress.sub='B';
-    else if(progress.sub==='B')progress.sub='C';
-    else if(progress.level===6){progress.level=7;progress.sub='F'}
-    else{progress.level++;progress.sub='A'}
+  function stagePasses(){return Math.min(5,Number(progress.passes?.[stageKey(progress.level,progress.sub)])||0)}
+  function nextStage(lv,sub){
+    if(lv===9)return [9,'F'];
+    if(sub==='A')return [lv,'C'];
+    if(lv===8)return [9,'F'];
+    return [lv+1,'A'];
   }
-  function schedule(lv,sub){
-    if(lv===1)return sub==='A'?SCHEDULE_LV1_A:Array(10).fill(6);
-    if(lv===7)return Array(10).fill(6);
-    if(sub==='A')return SCHEDULE_A;
-    if(sub==='B')return SCHEDULE_B;
-    return Array(10).fill(5);
-  }
+  function stageAdvance(){[progress.level,progress.sub]=nextStage(progress.level,progress.sub)}
   function hash(str){let v=2166136261;for(const c of str){v^=c.charCodeAt(0);v=Math.imul(v,16777619)}return v>>>0}
   function rng(seed){return ()=>{seed+=0x6D2B79F5;let t=seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}}
   function shuffle(a,r){for(let i=a.length-1;i>0;i--){const k=Math.floor(r()*(i+1));[a[i],a[k]]=[a[k],a[i]]}return a}
   function pool(lv){
     if(pools[lv])return pools[lv];
     const result=[];
-    for(let a=10;a<=99;a++)for(let b=10;b<=99;b++){
+    const minA=lv===8?100:10,maxA=lv===8?999:99,minB=lv===4?1:10,maxB=lv===4?9:99;
+    for(let a=minA;a<=maxA;a++)for(let b=minB;b<=maxB;b++){
       const x=a%10,y=b%10,td=Math.floor(a/10)+Math.floor(b/10),od=x+y;
       let ok=false;
       if(lv===1)ok=x===0&&y===0&&td<=9;
       else if(lv===2)ok=((x===0)!==(y===0))&&td<=9;
       else if(lv===3)ok=x>0&&y>0&&od<10&&td<=9;
-      else if(lv===4)ok=x>0&&y>0&&od>=10&&a+b<100;
-      else if(lv===5)ok=x>0&&y>0&&od<10&&td>=10;
-      else if(lv===6)ok=x>0&&y>0&&od>=10&&td>=10;
+      else if(lv===4)ok=od>=10&&a+b<100;
+      else if(lv===5)ok=x>0&&y>0&&od>=10&&a+b<100;
+      else if(lv===6)ok=x>0&&y>0&&od<10&&td>=10;
+      else if(lv===7)ok=x>0&&y>0&&od>=10&&a+b>=100;
+      else if(lv===8)ok=a+b<1000;
       if(ok)result.push({a,b});
     }
     return pools[lv]=result;
   }
   function plan(lv,sub,date){
-    const random=rng(hash(`${date}|${lv}|${sub}|machoZamuraiV2`));
-    const bank=lv===7?[...pool(1),...pool(2),...pool(3),...pool(4),...pool(5),...pool(6)]:pool(lv);
-    const all=shuffle([...bank],random);
-    const picked=[];
-    for(let i=0;i<70;i++){
-      if(i>0&&i%all.length===0)shuffle(all,random);
-      picked.push(all[i%all.length]);
+    const random=rng(hash(`${date}|${lv}|${sub}|machoAC3`));
+    // MAXは各レベルを均等に含める。巨大なLv.8の問題プールが偏らせない。
+    const all=lv===9?Array.from({length:8},(_,i)=>shuffle([...pool(i+1)],random)):shuffle([...pool(lv)],random);
+    let picked=[];
+    if(lv===9){const order=shuffle(Array.from({length:8},(_,i)=>i),random);for(let i=0;i<70;i++){const b=all[order[i%8]];picked.push(b[Math.floor(i/8)%b.length])}}
+    else for(let i=0;i<70;i++){if(i>0&&i%all.length===0)shuffle(all,random);picked.push(all[i%all.length])}
+    return Array.from({length:PER_DAY},(_,i)=>({level:lv,sub,round:sub==='A'?4:6,items:picked.slice(i*PER_SET,(i+1)*PER_SET)}));
+  }
+  function fillRemainingPlan(){
+    const d=progress.day, fresh=plan(progress.level,progress.sub,d.date);
+    const offset=d.sets.length+(d.partial.length||d.active?1:0);
+    for(let i=offset;i<PER_DAY;i++)d.plan[i]=fresh[i];
+  }
+  function archiveDay(d){
+    if(!d||d.archiveId||d.legacyCompleted)return;
+    const all=[...d.sets,...(d.partial?.length?[d.partial]:[])];
+    if(!all.length)return;
+    d.archiveId=d.date+'-'+Date.now();
+    all.forEach((items,i)=>{
+      if(!items.length)return;
+      const m=d.plan?.[i]||{};
+      progress.history.unshift({archiveId:d.archiveId,curriculum:CURRICULUM,legacy:!!m.legacy,date:d.date,level:m.level??progress.level,sub:m.sub??progress.sub,set:i+1,count:items.length,avgMs:Math.round(items.reduce((a,x)=>a+x.ms,0)/items.length),misses:items.filter(x=>x.miss).length,passed:m.passed===true,wrongItems:items.filter(x=>x.miss).map(({a,b})=>({a,b,miss:true}))});
+    });
+    // 同期サイズを抑え、従来と同様に直近150日分を保存。
+    const dates=[...new Set(progress.history.map(h=>h.date))].sort().reverse().slice(0,150);
+    const keep=new Set(dates);progress.history=progress.history.filter(h=>keep.has(h.date));
+  }
+  function migrateProgress(){
+    if(progress.curriculum===CURRICULUM)return false;
+    const p=progress,d=p.day,oldLv=p.level,oldSub=p.sub;
+    // 旧仕様の翌日進級権は保持してから、対応する新レベルに移す。
+    let lv=oldLv,sub=oldSub;
+    if(d?.completed&&d.promote){if(lv===1) {if(sub==='A')sub='B';else{lv=2;sub='A'}}else if(lv<=6){if(sub==='A')sub='B';else if(sub==='B')sub='C';else{lv++;sub=lv===7?'F':'A'}}}
+    const mapped=lv===1?1:lv<=3?lv:lv<=6?lv+1:8;
+    p.level=mapped;p.sub=mapped===1?'C':lv===7?'A':sub==='C'?'C':'A';
+    p.curriculum=CURRICULUM;p.passes={};p.tutorialSeen=[];
+    if(d){
+      d.sets=Array.isArray(d.sets)?d.sets:[];d.partial=Array.isArray(d.partial)?d.partial:[];
+      const oldPlan=Array.isArray(d.plan)?d.plan:[];
+      const fresh=plan(p.level,p.sub,d.date);
+      d.plan=fresh;
+      for(let i=0;i<d.sets.length;i++)d.plan[i]={...(oldPlan[i]||{}),legacy:true,level:oldLv,sub:oldSub};
+      if(d.partial.length||d.active){
+        // 既に解いた問は保存。旧方式の途中入力は別に保持し、新方式でその問を再開。
+        p.legacyResume={date:d.date,active:d.active,plan:oldPlan[d.sets.length],level:oldLv,sub:oldSub};
+        if(d.partial.length){d.partial=d.partial.map(x=>({...x,legacy:true}));const i=d.sets.length;d.plan[i]={...fresh[i],items:oldLv!==7&&oldPlan[i]?.items?.length===7?oldPlan[i].items:fresh[i].items,legacyPartial:true};}
+        d.active=null;
+      }
+      if(d.completed){d.legacyCompleted=true;d.promote=false;}
     }
-    return schedule(lv,sub).map((round,i)=>({round,items:picked.slice(i*7,i*7+7)}));
+    return true;
   }
   function reconcile(){
-    const today=dayKey();
+    const changed=migrateProgress(),today=dayKey();
     if(!progress.day||progress.day.date!==today){
-      if(progress.day?.completed&&progress.day.promote)stageAdvance();
-      progress.day={date:today,plan:plan(progress.level,progress.sub,today),sets:[],partial:[],active:null,completed:false,promote:false,avgMs:0,misses:0};
+      archiveDay(progress.day);
+      progress.day={date:today,plan:plan(progress.level,progress.sub,today),sets:[],partial:[],active:null,completed:false,avgMs:0,misses:0};
       if(!syncAccount||syncAccount.ready)save();
-    }
+    }else if(changed&&(!syncAccount||syncAccount.ready))save();
   }
-  function stageLabel(){return progress.level===7?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`}
+  function stageLabel(){return progress.level===9?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`}
   function roundNow(){return session.plan[session.setIdx].round}
   function question(){return session.plan[session.setIdx].items[session.qIdx]}
-  function vals(){const q=question(),ta=Math.floor(q.a/10)*10,tb=Math.floor(q.b/10)*10;return {a:q.a,b:q.b,ta,tb,ts:ta+tb,oa:q.a%10,ob:q.b%10,os:q.a%10+q.b%10,sum:q.a+q.b}}
-  function answers(){const v=vals(),r=roundNow();if(session.level===1||r===6)return [v.sum];return [v.ts,v.os,v.sum]}
+  function splitValues(a,b){const ta=Math.floor(a/10)*10,tb=Math.floor(b/10)*10;return {a,b,ta,tb,ts:ta+tb,oa:a%10,ob:b%10,os:a%10+b%10,sum:a+b}}
+  function vals(){const q=question();return splitValues(q.a,q.b)}
+  function answers(){const v=vals();return roundNow()===6?[v.sum]:[v.ts,v.os,v.sum]}
+  function setPassed(items,lv,sub){return items.length===PER_SET&&!items.some(x=>x.legacy||x.miss||!Number.isFinite(x.ms)||x.ms>stageLimit(lv,sub)*1000)}
   function timeNow(){return elapsed+(ticking?performance.now()-clockAt:0)}
   function pause(){if(ticking){elapsed+=performance.now()-clockAt;ticking=false}}
   function resume(){if(!ticking){clockAt=performance.now();ticking=true}}
@@ -813,54 +850,47 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
 // 足し算マッチョから移植: 足し算タイル図・途中式と描画
   function digits(number,typed){
     const full=String(number),part=typed===undefined?full:String(typed);
-    const chars=['','',''],off=3-full.length;
-    for(let i=0;i<part.length&&i<full.length;i++)chars[off+i]=part[i];
-    return `<div class="mc-digits">${chars.map(c=>`<span class="${c?'':'blank'}">${c||'0'}</span>`).join('')}</div>`;
-  }
-  function blocks(n){
-    const h=Math.floor(n/100),t=Math.floor((n%100)/10),u=n%10,size=3.6;
-    let svg='',x=h?2:21;
-    function wide(filled){
-      for(let c=0;c<10;c++)for(let r=0;r<10;r++)svg+=`<rect x="${x+c*size}" y="${2+r*size}" width="${size}" height="${size}" fill="${c<filled?'#FF9800':'#fffdf7'}" stroke="#ede3d1" stroke-width=".25"/>`;
-      svg+=`<rect x="${x}" y="2" width="36" height="36" fill="none" stroke="#e2eff5" stroke-width="1"/><path d="M${x} 20h36" stroke="#ded4c3" stroke-width="1"/>`;x+=41;
-    }
-    if(h)wide(10);wide(t);
-    for(let r=0;r<10;r++)svg+=`<rect x="${x}" y="${2+r*size}" width="${size}" height="${size}" fill="${r>=10-u?'#FF9800':'#fffdf7'}" stroke="#ede3d1" stroke-width=".25"/>`;
-    svg+=`<rect x="${x}" y="2" width="${size}" height="36" fill="none" stroke="#e1f0e8" stroke-width="1"/>`;
-    return `<svg viewBox="0 0 ${h?123:81} 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${svg}</svg>`;
+    return `<div class="mc-digits" style="--digits:${full.length}">${Array.from(full,(_,i)=>`<span class="${part[i]?'':'blank'}">${part[i]||'0'}</span>`).join('')}</div>`;
   }
   function term(n,input,opts={}){
-    const cls=input?'mc-input':'mc-given';
-    return `<div class="mc-term ${cls}" ${input?`data-step="${opts.step}"`:''}>`+
-      (opts.top?`<div class="mc-art-top">${blocks(n)}</div>`:'')+
-      (opts.art?`<div class="mc-art">${blocks(n)}</div>`:'')+
-      (opts.sumPlus?`<span class="mc-sum-plus${roundNow()===5?' show':''}">＋</span>`:'')+
-      digits(n,input?'':undefined)+`</div>`;
+    return `<div class="mc-term ${input?'mc-input':'mc-given'}" ${input?`data-step="${opts.step}"`:''}>${digits(n,input?'':undefined)}</div>`;
+  }
+  function operand(n,side){
+    const str=String(n),high=str.slice(0,-1),one=str.slice(-1);
+    return `<span class="mc-operand" data-operand="${side}">${high?`<span data-place="high">${high}</span>`:''}<span data-place="ones">${one}</span></span>`;
+  }
+  function equationMarkup(v,work,tutorial=false){
+    const op=(symbol)=>`<span class="mc-new-op">${symbol}</span>`;
+    const cell=(sum,step)=>`<div class="mc-new-part">${tutorial&&work&&step<2?`<div class="mc-new-hint" data-hint="${step}"></div>`:''}${term(sum,true,{step})}</div>`;
+    return `<div class="mc-equation-fit"><div class="mc-new-equation${work?' work':' mental'}">${operand(v.a,'a')}${op('＋')}${operand(v.b,'b')}${op('＝')}${work?cell(v.ts,0)+op('＋')+cell(v.os,1)+op('＝')+cell(v.sum,2):cell(v.sum,0)}</div></div>`;
+  }
+  function fitEquation(root){
+    const fit=root?.querySelector('.mc-equation-fit'),eq=fit?.querySelector('.mc-new-equation');
+    if(!fit||!eq)return;
+    const w=fit.clientWidth, natural=eq.offsetWidth;
+    eq.style.transform='scaleX('+Math.min(1,w/Math.max(1,natural))+')';
   }
   function display(){
-    const v=vals(),r=roundNow(),plus='<div class="mc-op">＋</div>',eq='<div class="mc-op mc-equals">＝</div>';
-    let html='';
-    if(session.level===1){
-      html=`<div class="mc-topspace"></div><div class="mc-line mc-question">${term(v.a,false,{top:r===1})}${plus}${term(v.b,false,{top:r===1})}${eq}${term(v.sum,true,{step:0,top:r===1})}</div>`;
-    }else if(r<=4){
-      const part=(a,b,sum,step)=>`<div class="mc-horizontal-part">
-        <div class="mc-horizontal-art">${r===1?blocks(sum):''}</div>
-        <div class="mc-horizontal-hint${r===3?' gray':''}${r===4?' invisible':''}">${a}＋${b}</div>
-        ${term(sum,true,{step})}</div>`;
-      html=`<div class="mc-horizontal">
-        <div class="mc-horizontal-question">${v.a}＋${v.b}＝</div>
-        ${part(v.ta,v.tb,v.ts,0)}${plus}
-        ${part(v.oa,v.ob,v.os,1)}${eq}${term(v.sum,true,{step:2})}
-      </div>`;
-    }else if(r===5){
-      html=`<div class="mc-line mc-stack"><div></div><div></div><div></div><div></div>${term(v.ts,true,{step:0})}</div>`+
-        `<div class="mc-line mc-stack"><div></div><div></div><div></div><div></div>${term(v.os,true,{step:1,sumPlus:true})}</div>`+
-        `<div class="mc-rule"></div><div class="mc-line mc-question">${term(v.a,false)}${plus}${term(v.b,false)}${eq}${term(v.sum,true,{step:2})}</div>`;
-    }else{
-      html=`<div class="mc-line mc-question">${term(v.a,false)}${plus}${term(v.b,false)}${eq}${term(v.sum,true,{step:0})}</div>`;
-    }
-    $('macho-calc').innerHTML=html;paint();
+    const root=$('macho-calc');root.innerHTML=equationMarkup(vals(),roundNow()!==6);
+    paint();requestAnimationFrame(()=>fitEquation(root));
   }
+  function clearHint(){
+    clearTimeout(hintTimer);hintTimer=null;
+    $('macho-calc')?.querySelectorAll('.mc-focus,.mc-combine').forEach(el=>el.classList.remove('mc-focus','mc-combine'));
+  }
+  let hintTimer=null;
+  function scheduleHint(){
+    clearHint();
+    if(!session||session.helper||roundNow()===6||locked||document.hidden)return;
+    const root=$('macho-calc'),step=session.step;
+    if(step===2){root.querySelectorAll('[data-step="0"],[data-step="1"]').forEach(el=>el.classList.add('mc-combine'));return;}
+    if(step>1)return;
+    hintTimer=setTimeout(()=>{
+      if(!session||session.helper||locked||document.hidden||session.step!==step||location.hash!=='#quiz')return;
+      root.querySelectorAll(`[data-place="${step===0?'high':'ones'}"]`).forEach(el=>el.classList.add('mc-focus'));
+    },3000);
+  }
+  window.addEventListener('resize',()=>fitEquation($('macho-calc')));
   // 入力時に計算式全体のDOMを作り直さず、数字の文字だけ更新する。
   // 連続タップ中の再レイアウト・イベント処理の引っかかりを軽減する。
   function paint(){
@@ -871,10 +901,10 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
       el.classList.toggle('active',i===session.step);
       el.classList.toggle('complete',i<session.step);
       const typed=i<session.step?String(v):i===session.step?session.typed:'';
-      const full=String(v),off=3-full.length;
+      const full=String(v);
       const spans=el.querySelectorAll('.mc-digits span');
       for(let j=0;j<spans.length;j++){
-        const index=j-off;
+        const index=j;
         const c=index>=0&&index<typed.length?typed[index]:'';
         spans[j].textContent=c||'0';
         spans[j].classList.toggle('blank',!c);
@@ -889,9 +919,10 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     $('question').classList.add('hidden');
     document.querySelector('#page-quiz .grid25-wrap')?.classList.add('hidden');
     $('macho-helper')?.classList.add('hidden');
-    $('macho-calc').classList.remove('hidden');
+    $('macho-calc').classList.remove('hidden');fitEquation($('macho-calc'));scheduleHint();
   }
   function helperView(){
+    clearHint();
     $('question').classList.add('hidden');
     document.querySelector('#page-quiz .grid25-wrap')?.classList.add('hidden');
     $('macho-calc').classList.add('hidden');
@@ -907,7 +938,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     if(!session||progress.day?.completed||session.qIdx>=PER_SET||session.setIdx!==progress.day.sets.length||session.qIdx!==progress.day.partial.length)return;
     // Reopening an unfinished tutorial must not be mistaken for resuming a calculation.
     if(state.current?.kind==='tutorial'||(!state.current&&state.questions?.[0]?.kind==='tutorial'))return;
-    progress.day.active={inputLayout:3,step:session.step,typed:session.typed,miss:session.miss,helper:session.helper,helperText:session.helperText||'',helperTasks:session.helperTasks||[],helperIndex:session.helperIndex||0,elapsedMs:Math.round(timeNow())};
+    progress.day.active={inputLayout:4,step:session.step,typed:session.typed,miss:session.miss,helper:session.helper,helperText:session.helperText||'',helperTasks:session.helperTasks||[],helperIndex:session.helperIndex||0,elapsedMs:Math.round(timeNow())};
     save();
   }
   function scheduleSaveActive(){
@@ -921,30 +952,11 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     reconcile();
     session={level:progress.level,sub:progress.sub,plan:progress.day.plan,setIdx:progress.day.sets.length,
       qIdx:progress.day.partial.length,step:0,typed:'',miss:false,helper:false,helperText:'',helperTasks:[],helperIndex:0,restoring:false};
-    if(progress.day.active){
-      const active=progress.day.active;
-      Object.assign(session,active);
-      // 旧7入力→新3入力。完了済みの合計・補習・経過時間は維持する。
-      if(session.level>=2&&session.level<=6&&roundNow()===1&&active.inputLayout!==3){
-        const old=Number(active.step)||0;
-        session.step=old<=2?0:old<=5?1:2;
-        if(![2,5,6].includes(old))session.typed='';
-      }
-      session.restoring=true;
-    }
+    if(progress.day.active){Object.assign(session,progress.day.active);session.restoring=true;}
   }
 
 // 途中式だけを追加で読み上げる（問題の最初はpresentWithTTS）
-  function sayStep(){
-    if(!session||session.helper)return;
-    const v=vals(),r=roundNow(),i=session.step,last=i===answers().length-1;
-    if(session.level===1)return; // 初回は引き算原本の presentWithTTS を使う
-    if(r<=2&&last){
-      speakParts([{text:String(v.ts),glow:0},{text:'たす'},{text:String(v.os),glow:1},{text:'わ？'}]);return;
-    }
-    if(r<=2&&i===1)speakParts([{text:String(v.oa)},{text:'たす'},{text:String(v.ob)},{text:'わ？'}]);
-    else if(i===0)speakParts(questionSpeech(question()));
-  }
+  function sayStep(){scheduleHint();}
 
 /* チュートリアルを「最初の出題項目」として同じ問題配列に挿入。 */
 function startQuizChallenge(){
@@ -986,6 +998,7 @@ function nextQuestion(){
   const token=state.ttsToken;
 
   if(state.current.kind==='tutorial'){
+    tutorialAudio=true;stopBgm();audioSessionSetup(true);
     state.justJudged=true; // 説明アニメ中だけ数字入力を受け付けない
     locked=true;
     $('macho-calc').classList.add('hidden');
@@ -1028,22 +1041,22 @@ function nextQuestion(){
   function input(key){
     if(!session||locked||location.hash!=='#quiz')return;
     if(session.helper){helpKey(key);return}
-    clearScheduledStepVoice();
+    clearScheduledStepVoice();clearHint();
     resume();
     const target=String(answers()[session.step]);
-    if(key==='⌫'){session.typed=session.typed.slice(0,-1);paint();scheduleSaveActive();return}
+    if(key==='⌫'){session.typed=session.typed.slice(0,-1);paint();scheduleHint();scheduleSaveActive();return}
     if(!/^\d$/.test(key))return;
     const next=session.typed+key;
     if(!target.startsWith(next)){
       markWrong();session.typed='';paint();
-      const tasks=helperPlan();if(tasks.length)openHelp(false,tasks);else saveActive();
+      const tasks=helperPlan();if(tasks.length)openHelp(false,tasks);else{scheduleHint();saveActive();}
       return;
     }
     if(next===target){
       session.step++;session.typed='';paint();scheduleSaveActive();
-      if(session.step<answers().length)scheduleStepVoice();else judgeIfReady(true);
+      if(session.step<answers().length)scheduleHint();else judgeIfReady(true);
     }else{
-      session.typed=next;paint();scheduleSaveActive();
+      session.typed=next;paint();scheduleHint();scheduleSaveActive();
     }
   }
 
@@ -1051,9 +1064,9 @@ function nextQuestion(){
 function judgeIfReady(isCorrect){
   if(!state.current||state.justJudged)return;
   state.justJudged=true;
-  pause();locked=true;
+  pause();locked=true;clearHint();
   const q=state.current;
-  const record={a:q.a,b:q.b,round:roundNow(),ms:Math.round(timeNow()),miss:session.miss};
+  const record={a:q.a,b:q.b,level:session.level,sub:session.sub,round:roundNow(),ms:Math.round(timeNow()),miss:session.miss};
   discardScheduledSave();
   progress.day.partial.push(record);
   progress.day.active=null;
@@ -1078,30 +1091,33 @@ function judgeIfReady(isCorrect){
 }
 // 足し算日次70問・CLEAR・進級
   function finishSet(){
-    pause();cancelVoice();
+    pause();cancelVoice();clearHint();
     state.inGame=false;
-    progress.day.sets.push(progress.day.partial);progress.day.partial=[];progress.day.active=null;save();
-    if(progress.day.sets.length>=PER_DAY){finishDay();return}
-    const last=progress.day.sets.at(-1);const avg=last.reduce((s,x)=>s+x.ms,0)/last.length/1000;
-    // 星の数に応じた勝利ファンファーレと称賛
-    showPerformance(avg);
-    if($('clearRound'))$('clearRound').textContent=`${progress.day.sets.length}かいめ`;
-    navigate('#finish');render();
+    const d=progress.day,index=d.sets.length,items=d.partial,meta=d.plan[index];
+    meta.passed=setPassed(items,session.level,session.sub);
+    d.sets.push(items);d.partial=[];d.active=null;
+    let promoted=false,passCount=stagePasses();
+    if(meta.passed&&session.level<=8){
+      const key=stageKey(session.level,session.sub);
+      passCount=Math.min(5,(progress.passes[key]||0)+1);progress.passes[key]=passCount;
+      if(passCount>=5){stageAdvance();promoted=true;fillRemainingPlan();}
+    }
+    meta.passCount=passCount;meta.promoted=promoted;
+    save();
+    if(d.sets.length>=PER_DAY){finishDay();return}
+    const avg=items.reduce((s,x)=>s+x.ms,0)/items.length/1000;
+    navigate('#finish');render();showPerformance(avg);
+    const el=$('clearRound');
+    if(el)el.innerHTML=`<div>${d.sets.length}かいめ</div><div class="mc-set-status">${session.level===9?'暗算編':promoted?'進級！':meta.passed?`合格 ${passCount}/5`:`合格 ${passCount}/5（未達成）`}</div>`;
   }
   function finishDay(){
     const day=progress.day,arr=day.sets.flat(),avg=arr.reduce((a,b)=>a+b.ms,0)/arr.length;
     const misses=arr.filter(x=>x.miss).length;
-    const gate=progress.level===1?progress.sub==='B':progress.level<=6&&progress.sub==='C';
-    const passed=progress.level===7?false:(gate?avg<6000&&misses<=3:true);
-    day.completed=true;day.promote=passed;day.avgMs=Math.round(avg);day.misses=misses;
-    progress.history.unshift({date:day.date,level:progress.level,sub:progress.sub,avgMs:Math.round(avg),misses,passed,wrongItems:arr.filter(x=>x.miss).map(({a,b})=>({a,b,miss:true}))});
-    progress.history=progress.history.slice(0,150);save();
+    day.completed=true;day.avgMs=Math.round(avg);day.misses=misses;archiveDay(day);save();
     stopBgm();navigate('#finish');render();
     $('clearOverlay').style.display='none';
-    const title=$('macho-day-title'),sub=$('macho-day-sub');
-    if(passed){title.textContent='つぎのステージに いこう！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。あした 次のステージ！`}
-    else if(progress.level===7){title.textContent='きょうも がんばったね！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒。また あした！`}
-    else{title.textContent='きょうの れんしゅう おわり！';sub.textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。あしたも 同じステージ！`}
+    $('macho-day-title').textContent='きょうの れんしゅう おわり！';
+    $('macho-day-sub').textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。つぎは ${stageLabel()}`;
     showDayOverlay();
     playVictoryFeedback('day',['ななじゅうもんクリア！ たいちゃん、ナイストレーニング！','きょうのトレーニング、コンプリート！ ナイスマッチョ！','たいちゃん、てんさい！ きょうもパワーアップしたぞ！']);
   }
@@ -1120,8 +1136,8 @@ function judgeIfReady(isCorrect){
   function dots(a,b){
     const order=[];for(let r=4;r>=0;r--)for(let c=0;c<5;c++)order.push(r*5+c);
     const cells=Array(25).fill('');
-    for(let i=0;i<a;i++)cells[order[i]]='dotR';
-    for(let i=a;i<a+b;i++)cells[order[i]]='dotB';
+    for(let i=0;i<Math.min(a,25);i++)cells[order[i]]='dotR';
+    for(let i=a;i<Math.min(a+b,25);i++)cells[order[i]]='dotB';
     return cells.map(k=>`<div class="cell">${k?`<div class="${k} dotAnim"></div>`:''}</div>`).join('');
   }
   function showHelpTask(){
@@ -1130,7 +1146,13 @@ function judgeIfReady(isCorrect){
     document.querySelector('#macho-helper .macho-helper-note').textContent=`${left} → ${task.a}＋${task.b} でかんがえよう`;
     $('macho-helper-formula').textContent=`${task.a} ＋ ${task.b} ＝`;
     $('macho-helper-value').textContent=session.helperText||'□';
-    $('macho-helper-grid').innerHTML=dots(task.a,task.b);
+    const grid=$('macho-helper-grid');
+    grid.classList.toggle('large-help',task.a+task.b>25);
+    if(task.a+task.b>25){
+      grid.innerHTML='<svg viewBox="0 0 240 90" role="img" aria-label="まとまりで計算"></svg>';
+      const svg=grid.querySelector('svg');tileGroup(svg,task.a,55,47);tileGroup(svg,task.b,185,47);
+      tsvg('text',{x:120,y:53,'font-size':22,'text-anchor':'middle',fill:'#1d2939'},svg).textContent='＋';
+    }else grid.innerHTML=dots(task.a,task.b);
     helperView();saveActive();speakParts([{text:`${task.a}たす${task.b}わ？`}]);
   }
   function openHelp(restoring=false,tasks=[]){
@@ -1156,14 +1178,14 @@ function judgeIfReady(isCorrect){
     const sameAnswer=session.level!==1&&r!==6&&[0,1].includes(session.step);
     session.helper=false;session.helperTasks=[];session.helperIndex=0;session.helperText='';session.typed='';
     if(sameAnswer)session.step++;
-    display();normalView();saveActive();resume();
+    display();normalView();saveActive();resume();scheduleHint();
     if(session.step<answers().length)scheduleStepVoice();else judgeIfReady(true);
   }
 
 // 足し算ホーム・ステージ表示
   function goHome(){
     quizEpoch++;
-    closeTutorial();
+    closeTutorial();clearHint();
     state.inGame=false;state.starting=false;
     transitionToken++;cancelVoice();pause();if(session)saveActive();session=null;locked=false;
     stopBgm();$('macho-day-overlay')?.classList.remove('open');
@@ -1174,10 +1196,10 @@ function judgeIfReady(isCorrect){
     if(!$('home-lv'))return;
     const hero=document.querySelector('.hero-img');
     if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
-    $('home-lv').textContent=progress.level===7?'MAX':String(progress.level);
-    $('home-lv').classList.toggle('is-max',progress.level===7);
-    $('home-next').textContent=progress.level===7?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`;
-    const daily=$('home-daily');if(daily)daily.hidden=progress.level===7;
+    $('home-lv').textContent=progress.level===9?'MAX':String(progress.level);
+    $('home-lv').classList.toggle('is-max',progress.level===9);
+    $('home-next').textContent=progress.level===9?'あんざん編':`LEVEL ${progress.level}-${progress.sub}`;
+    const daily=$('home-daily');if(daily){daily.hidden=false;daily.textContent=progress.level===9?'まいにち 7もん × 10':`合格 ${stagePasses()}/5`;}
     const count=progress.day.sets.length;
     $('home-count').textContent=progress.day.completed?'きょうは クリア！':`${Math.min(count+1,10)}かいめ`;
     $('home-count').classList.toggle('is-complete',progress.day.completed);
@@ -1208,8 +1230,8 @@ function judgeIfReady(isCorrect){
   tutoOverlay.innerHTML=`
     <div class="macho-tutorial-shell">
       <div class="macho-tutorial-heading" id="macho-tutorial-level"></div>
-      <svg id="macho-tutorial-svg" viewBox="0 0 620 462" role="img" aria-label="まとまりで計算するアニメーション"></svg>
-      <div id="macho-tutorial-summary" class="macho-tutorial-summary" hidden></div>
+      <div id="macho-tutorial-equation"></div>
+      <svg id="macho-tutorial-svg" viewBox="0 0 360 100" role="img" aria-label="まとまりで計算するアニメーション"></svg>
       <p id="macho-tutorial-caption" class="macho-tutorial-caption" hidden></p>
       <button type="button" id="macho-tutorial-voice-retry" class="macho-tutorial-voice-retry" hidden>音声つきで もういちど</button>
       <div id="macho-tutorial-actions" class="macho-tutorial-actions">
@@ -1220,59 +1242,20 @@ function judgeIfReady(isCorrect){
   document.body.appendChild(tutoOverlay);
 
 // 足し算のチュートリアル（描画・内容は元コード）
-  const TUTORIAL_SAMPLES={
-    1:[20,10],2:[20,11],3:[21,12],4:[26,16],5:[73,45],6:[78,65]
-  };
+  const TUTORIAL_SAMPLES={1:[20,10],2:[20,11],3:[43,15],4:[67,8],5:[38,15],6:[73,45],7:[78,65],8:[235,81]};
   const SVG_NS='http://www.w3.org/2000/svg';
-  const TUTORIAL_COORD={top:82,bottom:332,TL:122,TR:358,BL:22,BM:234,BR:446};
   let tutorialRun=0;
-  const tutorialCanvas=$('macho-tutorial-svg');
+  const tutorialCanvas=$('macho-tutorial-svg'),tutorialEquation=$('macho-tutorial-equation');
   const tutorialButtons=$('macho-tutorial-actions');
-  const tutorialShapes={};
   const tutorialCaption=$('macho-tutorial-caption');
   const tutorialVoiceRetry=$('macho-tutorial-voice-retry');
   let tutorialSpeechUnavailable=false,tutorialUseDefaultVoice=false;
-
   function tsvg(tag,attr={},parent){
     const n=document.createElementNS(SVG_NS,tag);
     for(const [k,v] of Object.entries(attr))n.setAttribute(k,String(v));
-    if(parent)parent.appendChild(n);
-    return n;
+    if(parent)parent.appendChild(n);return n;
   }
-  function tlabel(parent,x,y,value,size=29){
-    const n=tsvg('text',{x,y,'text-anchor':'middle','font-family':'Nunito,system-ui,sans-serif','font-size':size,'font-weight':800,fill:'#253b4a'},parent);
-    n.textContent=String(value);return n;
-  }
-  function tboard(parent,x,y){
-    for(let c=0;c<10;c++)for(let r=0;r<10;r++)
-      tsvg('rect',{x:x+c*10,y:y+r*10,width:10,height:10,fill:'#fffdf7',stroke:'#e9e2d7','stroke-width':'.5'},parent);
-    tsvg('rect',{x,y,width:100,height:100,fill:'none',stroke:'#8c949b','stroke-width':1.35},parent);
-    for(let r=0;r<10;r++)
-      tsvg('rect',{x:x+106,y:y+r*10,width:12,height:10,fill:'#fffdf7',stroke:'#e9e2d7','stroke-width':'.5'},parent);
-    tsvg('rect',{x:x+106,y,width:12,height:100,fill:'none',stroke:'#8c949b','stroke-width':1.35},parent);
-    tsvg('line',{x1:x+106,y1:y+50,x2:x+118,y2:y+50,stroke:'#a97543','stroke-width':2.7},parent);
-  }
-  function tgroup(parent,x,y){return tsvg('g',{transform:`translate(${x},${y})`},parent)}
-  function tsquare(parent,x,y,w=12){
-    return tsvg('rect',{x,y,width:w,height:10,fill:'#ff9145',stroke:'#d9a06a','stroke-width':'.55'},parent);
-  }
-  function trod(parent,x,y){const g=tgroup(parent,x,y);for(let i=0;i<10;i++)tsquare(g,0,i*10,10);return g}
-  function tunits(parent,x,y,n){const g=tgroup(parent,x,y);for(let i=0;i<n;i++)tsquare(g,0,i*10);return g}
-  function thundred(parent,x,y){
-    // 100のまとまりを小さな100マス（10×10）で描く。十の棒と重ならない位置に配置。
-    const g=tgroup(parent,x,y);
-    for(let c=0;c<10;c++)for(let r=0;r<10;r++)
-      tsvg('rect',{x:c*3,y:r*3,width:3,height:3,fill:'#ff9145',stroke:'#f9ddc3','stroke-width':'.2'},g);
-    tsvg('rect',{x:0,y:0,width:30,height:30,fill:'none',stroke:'#b87236','stroke-width':1.4},g);
-    const text=tsvg('text',{x:15,y:43,'text-anchor':'middle','font-size':12,'font-family':'Nunito,system-ui,sans-serif','font-weight':900,fill:'#b36221'},g);
-    text.textContent='100';
-    return g;
-  }
-  function tstop(){
-    tutorialRun++;
-    state.ttsToken++;
-    tutorialButtons.classList.remove('ready');
-  }
+  function tstop(){tutorialRun++;state.ttsToken++;tutorialButtons.classList.remove('ready');}
   const tsleep=ms=>new Promise(r=>setTimeout(r,ms));
   async function tsay(str,id){
     const alive=()=>id===tutorialRun&&id===state.ttsToken;
@@ -1303,247 +1286,126 @@ function judgeIfReady(isCorrect){
     const readingMs=Math.min(4200,Math.max(850,str.length*100));
     await tsleep(Math.max(300,readingMs-(performance.now()-started)));
   }
-  async function tmove(piece,fx,fy,tx,ty,id,duration=850,delay=0){
-    if(delay)await tsleep(delay);
-    if(id!==tutorialRun)return;
-    const dst=tutorialShapes.placed;
-    tutorialShapes.moving.appendChild(piece);
-    const t0=performance.now();
-    await new Promise(resolve=>{
-      function tick(now){
-        if(id!==tutorialRun){resolve();return}
-        const t=Math.min(1,(now-t0)/duration),e=t*t*(3-2*t);
-        const xx=fx+(tx-fx)*e,yy=fy+(ty-fy)*e-15*Math.sin(Math.PI*t);
-        piece.setAttribute('transform',`translate(${xx},${yy})`);
-        if(t<1)requestAnimationFrame(tick);
-        else{dst.appendChild(piece);piece.setAttribute('transform',`translate(${tx},${ty})`);resolve()}
+  // Aと同じ横式を使用。下のタイルは値に応じた100・10・1の形で表示。
+  const CELL=4,ROD=4,PLATE=19,BLUE='#60a5fa',ORANGE='#fb923c',GOLD='#d6a346';
+  function tileGroup(parent,n,cx,cy){
+    const h=Math.floor(n/100),t=Math.floor(n%100/10),u=n%10;
+    const group=tsvg('g',{'data-value':n,transform:`translate(${cx},${cy})`},parent);
+    const items=[];
+    for(let i=0;i<h;i++)items.push({type:100,col:i%3,row:Math.floor(i/3)});
+    const hw=h?Math.min(h,3)*(PLATE+1):0,hh=h?Math.ceil(h/3)*(PLATE+1):0;
+    const tw=t?t*(ROD+1):0,uw=u?Math.min(3,u)*(CELL+1):0;
+    const bottomH=Math.max(t?CELL*10:0,u?Math.ceil(u/3)*(CELL+1):0);
+    const w=Math.max(hw,tw+(t&&u?3:0)+uw),height=hh+(h&&(t||u)?4:0)+bottomH;
+    for(const it of items){
+      const x=-hw/2+it.col*(PLATE+1),y=-height/2+it.row*(PLATE+1);
+      tsvg('rect',{x,y,width:PLATE,height:PLATE,rx:.4,fill:GOLD,stroke:'#fff','stroke-width':.5},group);
+      for(let k=1;k<10;k++){
+        tsvg('path',{d:`M${x+k*PLATE/10} ${y}v${PLATE} M${x} ${y+k*PLATE/10}h${PLATE}`,stroke:'#fff','stroke-width':.24},group);
       }
-      requestAnimationFrame(tick);
+    }
+    const by=-height/2+hh+(h&&(t||u)?4:0),bw=tw+(t&&u?3:0)+uw;
+    const x0=-bw/2;
+    for(let i=0;i<t;i++)for(let k=0;k<10;k++)tsvg('rect',{x:x0+i*(ROD+1),y:by+k*CELL,width:ROD,height:CELL,fill:BLUE,stroke:'#fff','stroke-width':.35},group);
+    for(let i=0;i<u;i++)tsvg('rect',{x:x0+tw+(t?3:0)+(i%3)*(CELL+1),y:by+bottomH-Math.ceil(u/3)*(CELL+1)+Math.floor(i/3)*(CELL+1),width:CELL,height:CELL,fill:ORANGE,stroke:'#fff','stroke-width':.3},group);
+    const width=Math.max(3,w);
+    cx=Math.max(width/2+1,Math.min(359-width/2,cx));
+    group.setAttribute('transform',`translate(${cx},${cy})`);
+    return {el:group,x:cx,y:cy,w:width,h:height,value:n};
+  }
+  function moveTile(tile,x,y,id,duration=680,delay=0){
+    if(!tile)return Promise.resolve();
+    const fromX=tile.x,fromY=tile.y;
+    return new Promise(resolve=>{
+      const go=()=>{const start=performance.now();
+        function tick(now){if(id!==tutorialRun||id!==state.ttsToken){resolve();return;}
+          const t=Math.min(1,(now-start)/duration),e=t*t*(3-2*t);
+          tile.el.setAttribute('transform',`translate(${fromX+(x-fromX)*e},${fromY+(y-fromY)*e-5*Math.sin(Math.PI*t)})`);
+          if(t<1)requestAnimationFrame(tick);else{tile.x=x;tile.y=y;resolve();}
+        }requestAnimationFrame(tick);
+      };if(delay)setTimeout(go,delay);else go();
     });
   }
-  function tswitchArrows(direction){
-    for(const [k,n] of Object.entries(tutorialShapes.arrows||{}))n.setAttribute('opacity',k===direction?'1':'0');
+  function centerInScene(el){
+    const base=tutorialCanvas.getBoundingClientRect(),r=el.getBoundingClientRect();
+    return (r.left+r.width/2-base.left)*360/Math.max(base.width,1);
   }
-  function tsetup(lv){
-    const [a,b]=TUTORIAL_SAMPLES[lv];
-    const top=tutorialShapes.top=tsvg('g',{},tutorialCanvas);
-    const arrows=tutorialShapes.arrows={};
-    const placed=tutorialShapes.placed=tsvg('g',{},tutorialCanvas);
-    const moving=tutorialShapes.moving=tsvg('g',{},tutorialCanvas);
-    tutorialCanvas.setAttribute('viewBox',lv<=2?'0 0 620 240':'0 0 620 462');
-    if(lv<=2){
-      const xx=[40,232,444],yy=76;
-      xx.forEach(x=>tboard(top,x,yy));
-      [a,b,a+b].forEach((n,i)=>tlabel(top,xx[i]+50,yy-17,n));
-      tlabel(top,196,yy+64,'＋',32);tlabel(top,408,yy+64,'＝',32);
-      const arrow1=tsvg('path',{d:'M90 186 C168 233 328 235 477 185',stroke:'#548ec1','stroke-width':2.7,fill:'none',opacity:0},tutorialCanvas);
-      const arrow2=tsvg('path',{d:'M280 186 C339 223 406 224 477 185',stroke:'#548ec1','stroke-width':2.7,fill:'none',opacity:0},tutorialCanvas);
-      arrows.first=arrow1;arrows.second=arrow2;
-      tutorialCanvas.appendChild(placed);tutorialCanvas.appendChild(moving);
-      return {xx,yy};
-    }
-    const {top:ty,bottom:by,TL,TR,BL,BM,BR}=TUTORIAL_COORD;
-    [[TL,ty],[TR,ty],[BL,by],[BM,by],[BR,by]].forEach(([x,y])=>tboard(top,x,y));
-    tlabel(top,TL+50,ty-19,a);tlabel(top,TR+50,ty-19,b);
-    tlabel(top,308,ty+65,'＋',35);tlabel(top,190,by+65,'＋',35);tlabel(top,406,by+65,'＝',35);
-    const t=(Math.floor(a/10)+Math.floor(b/10))*10,o=a%10+b%10;
-    const lblT=tlabel(top,BL+50,by-19,t);lblT.setAttribute('opacity',0);
-    const lblO=tlabel(top,BM+50,by-19,o);lblO.setAttribute('opacity',0);
-    const lblS=tlabel(top,BR+50,by-19,a+b);lblS.setAttribute('opacity',0);
-    tutorialShapes.labels={t:lblT,o:lblO,s:lblS};
-    arrows.down=tsvg('path',{d:'M310 216 Q311 270 310 305',stroke:'#6293be','stroke-width':2.5,fill:'none',opacity:0},tutorialCanvas);
-    arrows.side=tsvg('path',{d:'M369 443 Q406 455 446 438',stroke:'#6293be','stroke-width':2.5,fill:'none',opacity:0},tutorialCanvas);
-    tutorialCanvas.appendChild(placed);tutorialCanvas.appendChild(moving);
-    return {t,o,by,ty,TL,TR,BL,BM,BR};
+  function fillDemo(step,n){
+    const el=tutorialEquation.querySelector(`[data-step="${step}"]`);
+    el.classList.remove('active');el.classList.add('complete');
+    el.querySelector('.mc-digits').innerHTML=Array.from(String(n),c=>`<span>${c}</span>`).join('');
   }
-  async function tplayOneRow(lv,id,pos,intro=false){
-    const [a,b]=TUTORIAL_SAMPLES[lv],{xx,yy}=pos;
-    const pieces=tutorialShapes.placed;
-    const rodsA=Array.from({length:a/10},(_,i)=>trod(pieces,xx[0]+i*10,yy));
-    const rodsB=Array.from({length:Math.floor(b/10)},(_,i)=>trod(pieces,xx[1]+i*10,yy));
-    const u=b%10?tunits(pieces,xx[1]+106,yy+90,b%10):null;
-    if(intro){await tsay('きょうからあたらしいもんだいにチャレンジするよ！やりかたどうがをみて、おぼえてね！',id);if(id!==tutorialRun)return;await tsleep(250)}
-    await tsay(`${a}たす${b}わ？`,id);
-    if(id!==tutorialRun)return;
-    await tsleep(320);
-    tswitchArrows('first');
-    await Promise.all(rodsA.map((p,i)=>tmove(p,xx[0]+10*i,yy,xx[2]+10*i,yy,id,950,i*190)));
-    if(id!==tutorialRun)return;
-    tswitchArrows('second');
-    await Promise.all(rodsB.map((p,i)=>tmove(p,xx[1]+10*i,yy,xx[2]+10*(rodsA.length+i),yy,id,930,i*180)));
-    if(id!==tutorialRun)return;
-    if(u)await tmove(u,xx[1]+106,yy+90,xx[2]+106,yy+90,id,900);
-    if(id!==tutorialRun)return;
-    tswitchArrows('');
-    await tsay(`${a+b}`,id);
-  }
-  async function tplayTwoRow(lv,id,p,intro=false){
-    const [a,b]=TUTORIAL_SAMPLES[lv],{t,o,ty,by,TL,TR,BL,BM,BR}=p;
-    const placed=tutorialShapes.placed,labels=tutorialShapes.labels;
-    const aT=Math.floor(a/10),bT=Math.floor(b/10),aO=a%10,bO=b%10;
-    const rodsA=Array.from({length:aT},(_,i)=>trod(placed,TL+i*10,ty));
-    const rodsB=Array.from({length:bT},(_,i)=>trod(placed,TR+i*10,ty));
-    const onesA=aO?tunits(placed,TL+106,ty+100-aO*10,aO):null;
-    const onesB=bO?tunits(placed,TR+106,ty+100-bO*10,bO):null;
-    let hundred=null;
-    const all=[];
-    if(intro){await tsay('きょうからあたらしいもんだいにチャレンジするよ！やりかたどうがをみて、おぼえてね！',id);if(id!==tutorialRun)return;await tsleep(250)}
-    await tsay(`${a}たす${b}わ？`,id);
-    if(id!==tutorialRun)return;
-    await tsay('じゅうのまとまりを、たすと',id);
-    if(id!==tutorialRun)return;
-    tswitchArrows('down');
-    // Lv.1と同じく十の棒を1本ずつ、少し重ねながら動かす。
-    const src=[...rodsA.map((g,i)=>({g,x:TL+i*10})),...rodsB.map((g,i)=>({g,x:TR+i*10}))];
-    // 左側の棒を動かし、右側は100に届く分／100を超えた分に分けて動かす。
-    // 10本そろった時点で100のかたまりへ変化する。
-    async function moveBatch(startIndex,endIndex){
-      const batch=src.slice(startIndex,endIndex);
-      await Promise.all(batch.map(({g,x},i)=>{
-        const k=startIndex+i;
-        const dx=k<10?BL+k*10:BL+40+(k-10)*10;
-        return tmove(g,x,ty,dx,by,id,940,i*160);
-      }));
-      batch.forEach(({g})=>all.push(g));
-    }
-    await moveBatch(0,aT);
-    if(id!==tutorialRun)return;
-    if(src.length>10){
-      await moveBatch(aT,10);
-      if(id!==tutorialRun)return;
-      all.slice(0,10).forEach(g=>g.remove());
-      hundred=thundred(placed,BL,by+14);
-      await tsleep(300);
-      if(id!==tutorialRun)return;
-      await moveBatch(10,src.length);
-    }else{
-      await moveBatch(aT,src.length);
-      if(id!==tutorialRun)return;
-      if(src.length===10){
-        all.slice(0,10).forEach(g=>g.remove());
-        hundred=thundred(placed,BL,by+14);
-      }
-    }
-    if(id!==tutorialRun)return;
-    tswitchArrows('');labels.t.setAttribute('opacity',1);
-    await tsay(`${t}`,id);
-    if(id!==tutorialRun)return;
-    await tsay('ばらばらのかずを、たすと',id);
-    if(id!==tutorialRun)return;
-    tswitchArrows('down');
-    const ax=BM+18,bx=BM+54,sy=by+100-Math.max(aO,bO)*10;
-    if(onesA)await tmove(onesA,TL+106,ty+100-aO*10,ax,sy,id,930);
-    if(id!==tutorialRun)return;
-    if(onesB)await tmove(onesB,TR+106,ty+100-bO*10,bx,sy,id,930);
-    if(id!==tutorialRun)return;
-    tswitchArrows('');labels.o.setAttribute('opacity',1);
-    await tsay(`${o}`,id);
-    if(id!==tutorialRun)return;
-    await tsleep(350);
-    await tsay(`${t}たす${o}わ？`,id);
-    if(id!==tutorialRun)return;
-
-    // 一の位を10と残りに整理。繰り上がり時は「5＋5」を棒1本にする。
-    let carry=null,remaining=null;
-    if(o>=10){
-      onesA?.remove();onesB?.remove();
-      const fA=tunits(placed,ax,sy,5),fB=tunits(placed,bx,sy,5);
-      const extraA=aO-5,extraB=bO-5;
-      const remA=extraA?tunits(placed,ax,sy+50,extraA):null;
-      const remB=extraB?tunits(placed,bx,sy+50,extraB):null;
-      const actions=[
-        tmove(fA,ax,sy,BM,by,id,970),
-        tmove(fB,bx,sy,BM,by+50,id,970)
-      ];
-      if(remA)actions.push(tmove(remA,ax,sy+50,BM+106,by+100-(o-10)*10,id,970));
-      if(remB)actions.push(tmove(remB,bx,sy+50,BM+106,by+100-extraB*10,id,970,180));
-      await Promise.all(actions);
-      if(id!==tutorialRun)return;
-      [fA,fB,remA,remB].forEach(g=>g?.remove());
-      carry=trod(placed,BM,by);
-      if(o-10)remaining=tunits(placed,BM+106,by+100-(o-10)*10,o-10);
-    }else{
-      // 1の位は各グループのまま下段の細いマスに移し、そこでひとまとまりにする。
-      const actions=[];
-      if(onesA)actions.push(tmove(onesA,ax,sy,BM+106,by+100-aO*10,id,900));
-      if(onesB)actions.push(tmove(onesB,bx,sy,BM+106,by+100-o*10,id,900,160));
-      await Promise.all(actions);
-      if(id!==tutorialRun)return;
-      onesA?.remove();onesB?.remove();
-      if(o)remaining=tunits(placed,BM+106,by+100-o*10,o);
-    }
-    await tsleep(390);
-    if(id!==tutorialRun)return;
-
-    // 30の3本も独立して動かす。100は1まとまり、残りの十の棒は1本ずつ。
-    tswitchArrows('side');
-    if(hundred){
-      await tmove(hundred,BL,by+14,BR,by+14,id,950);
-      if(id!==tutorialRun)return;
-    }
-    const beforeT=Math.floor(t/10),leftRods=hundred?all.slice(10):all;
-    await Promise.all(leftRods.map((g,i)=>{
-      const srcX=hundred?BL+40+i*10:BL+i*10;
-      return tmove(g,srcX,by,BR+(hundred?40:0)+i*10,by,id,930,i*160);
-    }));
-    if(id!==tutorialRun)return;
-    if(carry){
-      await tmove(carry,BM,by,BR+(hundred?40+leftRods.length*10:beforeT*10),by,id,950);
-      if(id!==tutorialRun)return;
-    }
-    if(remaining){
-      await tsleep(550);
-      if(id!==tutorialRun)return;
-      const y=by+100-(o%10)*10;
-      await tmove(remaining,BM+106,y,BR+106,y,id,930);
-    }
-    if(id!==tutorialRun)return;
-    tswitchArrows('');labels.s.setAttribute('opacity',1);
-    await tsay(`${a+b}`,id);
+  function demoFocus(selector){
+    tutorialEquation.querySelectorAll('.mc-focus,.mc-combine').forEach(el=>el.classList.remove('mc-focus','mc-combine'));
+    if(selector)tutorialEquation.querySelectorAll(selector).forEach(el=>el.classList.add(el.classList.contains('mc-term')?'mc-combine':'mc-focus'));
   }
   async function tplay(lv,id,intro=true){
-    // 引き算ザムライと同じ音声トークンを使用。
-    tutorialRun=id;
+    tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup(true);
     tutorialSpeechUnavailable=false;tutorialUseDefaultVoice=false;
     tutorialCaption.hidden=true;tutorialVoiceRetry.hidden=true;
-    tutorialButtons.classList.remove('ready');
-    tutorialCanvas.replaceChildren();
-    $('macho-tutorial-summary').hidden=true;
+    tutorialButtons.classList.remove('ready');tutorialCanvas.replaceChildren();
+    const alive=()=>id===tutorialRun&&id===state.ttsToken;
+    const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
+    tutorialEquation.innerHTML=equationMarkup(v,work,true);
+    fitEquation(tutorialEquation);
+    tutorialEquation.querySelector('[data-step="0"]').classList.add('active');
+    tutorialCanvas.setAttribute('viewBox','0 0 360 114');
     try{
-      const pos=tsetup(lv);
-      if(id!==state.ttsToken)return;
-      if(lv<=2)await tplayOneRow(lv,id,pos,intro);
-      else await tplayTwoRow(lv,id,pos,intro);
+      // 同じ式の直下。最初から両方の被加数のタイルを表示。
+      const xa=centerInScene(tutorialEquation.querySelector('[data-operand="a"]'));
+      const xb=centerInScene(tutorialEquation.querySelector('[data-operand="b"]'));
+      const dest=[...tutorialEquation.querySelectorAll('[data-step]')].map(centerInScene);
+      const y=54;
+      function source(high,one,x){
+        const h=high?tileGroup(tutorialCanvas,high,x,high&&one?40:y):null;
+        const o=one?tileGroup(tutorialCanvas,one,x,high?89:y):null;
+        return [h,o];
+      }
+      const [ah,ao]=source(v.ta,v.oa,xa),[bh,bo]=source(v.tb,v.ob,xb);
+      if(intro){await tsay('あたらしいもんだいにチャレンジ！ やりかたをみてね。',id);if(!alive())return;}
+      await tsay(`${a}たす${b}わ？`,id);if(!alive())return;
+      async function combine(pieces,idx,n,phrase){
+        const valid=pieces.filter(Boolean),x=dest[idx];
+        const speech=tsay(phrase,id);
+        let total=valid.reduce((sum,p)=>sum+p.w,0)+Math.max(0,valid.length-1)*3,dx=Math.max(1,Math.min(359-total,x-total/2));
+        await Promise.all(valid.map((p,i)=>{const tx=dx+p.w/2;dx+=p.w+3;return moveTile(p,tx,y,id,700,i*110)}));
+        if(!alive())return null;
+        valid.forEach(p=>p.el.remove());
+        // 数とタイルの変換は同じ描画フレーム。囲み・まとめ直す演出は入れない。
+        const canonical=tileGroup(tutorialCanvas,n,x,y);fillDemo(idx,n);
+        await speech;if(!alive())return null;
+        await tsay(String(n),id);return canonical;
+      }
+      if(!work){
+        await combine([ah,bh,ao,bo],0,v.sum,`${a}たす${b}は`);
+      }else{
+        demoFocus('[data-place="high"]');
+        tutorialEquation.querySelector('[data-hint="0"]').textContent=`${v.ta}＋${v.tb}`;
+        const high=await combine([ah,bh],0,v.ts,`${v.ta}たす${v.tb}は`);if(!alive())return;
+        tutorialEquation.querySelector('[data-step="1"]').classList.add('active');
+        demoFocus('[data-place="ones"]');
+        tutorialEquation.querySelector('[data-hint="1"]').textContent=`${v.oa}＋${v.ob}`;
+        const ones=await combine([ao,bo],1,v.os,`${v.oa}たす${v.ob}は`);if(!alive())return;
+        tutorialEquation.querySelector('[data-step="2"]').classList.add('active');
+        demoFocus('[data-step="0"],[data-step="1"]');
+        await combine([high,ones],2,v.sum,`${v.ts}たす${v.os}は`);
+      }
+      if(!alive())return;demoFocus(null);
     }catch(e){
       console.warn('Tutorial animation failed',e);
-      audioTrace('tutorial error',String(e));
-      if(id!==tutorialRun||id!==state.ttsToken)return;
-      tutorialCaption.textContent='もういちど みるか、もんだいへ すすんでね。';tutorialCaption.hidden=false;
+      if(!alive())return;tutorialCaption.textContent='もういちど みるか、もんだいへ すすんでね。';tutorialCaption.hidden=false;
     }
-    if(id!==tutorialRun||id!==state.ttsToken)return;
-    tutorialVoiceRetry.hidden=true;
-    if(lv>=2){
-      const [a,b]=TUTORIAL_SAMPLES[lv],ta=Math.floor(a/10)*10,tb=Math.floor(b/10)*10,oa=a%10,ob=b%10;
-      const summary=$('macho-tutorial-summary');
-      summary.innerHTML=`<div class="mc-horizontal"><div class="mc-horizontal-question">${a}＋${b}＝</div><div class="mc-horizontal-part"><div class="mc-horizontal-hint">${ta}＋${tb}</div><div class="mc-tutorial-result">${ta+tb}</div></div><div class="mc-op">＋</div><div class="mc-horizontal-part"><div class="mc-horizontal-hint">${oa}＋${ob}</div><div class="mc-tutorial-result">${oa+ob}</div></div><div class="mc-op">＝</div><div class="mc-tutorial-result">${a+b}</div></div>`;
-      summary.hidden=false;
-    }
+    if(!alive())return;
     tutorialButtons.classList.add('ready');
   }
-
   function tutorialNeeded(){
-    if(!session || session.level<1 || session.level>6) return false;
-    const d=progress.day;
-    // Previous versions could save an empty first-question resume record on tutorial exit.
-    const a=d?.active;
-    const untouched=!a||(Number(a.step||0)===0&&!a.typed&&!a.miss&&!a.helper&&!a.helperTasks?.length);
-    return Boolean(d && d.tutorialSeenLevel!==session.level &&
-      d.sets.length===0 && d.partial.length===0 && untouched);
+    if(!session||session.level<1||session.level>8||progress.tutorialSeen.includes(session.level))return false;
+    const d=progress.day,a=d?.active;
+    return !!(d&&d.partial.length===0&&(!a||(!a.step&&!a.typed&&!a.miss&&!a.helper)));
   }
   function closeTutorial(){
-    tstop();
+    tstop();tutorialAudio=false;cancelSpeech(false);audioSessionSetup(true);
     $('macho-tutorial-overlay').hidden=true;
-    $('macho-tutorial-svg').hidden=false;
   }
   // チュートリアルも state.current の問題のひとつ。
   // 再生・次の問題も presentWithTTS / nextQuestion に戻す。
@@ -1561,8 +1423,8 @@ function judgeIfReady(isCorrect){
   $('macho-tutorial-next').addEventListener('click',()=>{
     if(state.current?.kind!=='tutorial'||!tutorialButtons.classList.contains('ready'))return;
     const d=progress.day;
-    if(d){d.tutorialSeenLevel=state.current.level;save();}
-    $('macho-tutorial-overlay').hidden=true;
+    if(d&&!progress.tutorialSeen.includes(state.current.level)){progress.tutorialSeen.push(state.current.level);save();}
+    closeTutorial();startBgm();
     nextQuestion();
   });
 
@@ -1582,8 +1444,8 @@ function stopQuiz(){
 window.stopQuiz=stopQuiz;
 document.addEventListener('visibilitychange',()=>{
   if(!session)return;
-  if(document.hidden){pause();saveActive();if(syncAccount?.dirty)syncFlush();}
-  else if(location.hash==='#quiz')resume();
+  if(document.hidden){clearHint();pause();saveActive();if(syncAccount?.dirty)syncFlush();}
+  else if(location.hash==='#quiz'&&state.current?.kind!=='tutorial'&&!session.helper&&!locked){resume();scheduleHint();}
 });
 window.addEventListener('pagehide',()=>{if(session){pause();saveActive();}if(syncAccount?.dirty)syncFlush();});
 initUi();reconcile();
@@ -1596,5 +1458,6 @@ window.machoPatchStatus=()=>({
   level:progress.level,sub:progress.sub,date:progress.day.date,
   setsDone:progress.day.sets.length,
   questionsInCurrentSet:progress.day.partial.length,
-  completed:progress.day.completed
+  completed:progress.day.completed, passes:stagePasses(), curriculum:CURRICULUM
 });
+

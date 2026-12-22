@@ -21,7 +21,7 @@ body.is-home{
   background:#000;
   background-image:
     linear-gradient(to bottom,rgba(224,242,254,.70) 0 80px,rgba(224,242,254,.40) 80px 200px,rgba(224,242,254,.15) 200px 100%),
-    url('https://i.postimg.cc/VkwVz84c/3A9FB4F1-B5A1-4C2E-AEC5-A9FB32A82A7C.png');
+    url('./assets/arena-champion.webp');
   background-size:auto,cover;background-position:top,center top;
   background-repeat:no-repeat;
 }
@@ -740,3 +740,33 @@ body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dv
 .mc-tutorial-result{height:46px;border:1px solid #d4bb91;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:clamp(16px,4.8vw,24px);font-weight:800}
 .macho-tutorial-summary{margin:8px 0 4px}
 .macho-tutorial-summary[hidden]{display:none!important}
+
+
+/* AC curriculum: a single shared horizontal equation, main digits all 32px. */
+#page-quiz .macho-calculation{width:100%;max-width:355px}
+.mc-equation-fit{width:min(100%,355px);margin:0 auto;display:flex;justify-content:center;overflow:visible}
+.mc-new-equation{flex:none;width:max-content;display:flex;align-items:center;justify-content:center;gap:2px;transform-origin:center center;font-size:32px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;color:#15202e;padding-top:23px}
+.mc-new-equation .mc-operand{display:flex;align-items:center;letter-spacing:-.055em}
+.mc-new-equation .mc-operand span{display:inline-block;border-radius:4px}
+.mc-new-equation .mc-new-op{width:23px;display:flex;align-items:center;justify-content:center;font:inherit}
+.mc-new-equation .mc-new-part{position:relative;flex:none;min-width:0}
+.mc-new-hint{position:absolute;top:-22px;left:50%;transform:translateX(-50%);width:max-content;text-align:center;font-size:14px;font-weight:600;line-height:1.2}
+#page-quiz .mc-new-equation .mc-term,.mc-new-equation .mc-term{height:55px;min-width:34px;display:flex;align-items:center;justify-content:center;position:relative;border-radius:7px;padding:0 3px;box-sizing:border-box}
+#page-quiz .mc-new-equation .mc-digits,.mc-new-equation .mc-digits{font-size:32px;line-height:1;font-weight:800;display:grid;grid-template-columns:repeat(var(--digits),.62em);width:auto;letter-spacing:-.025em;text-shadow:none;position:relative;font-variant-numeric:tabular-nums}
+.mc-new-equation .mc-digits span{text-align:center}
+.mc-new-equation .mc-digits .blank{visibility:hidden}
+#page-quiz .mc-new-equation .mc-input,.mc-new-equation .mc-input{background:#f4f8ff;border:2px solid #d2deef}
+#page-quiz .mc-new-equation .mc-input.active,.mc-new-equation .mc-input.active{border-color:#bc790d;background:#fff1cf}
+#page-quiz .mc-new-equation .mc-input.complete,.mc-new-equation .mc-input.complete{background:white;border-color:#c8e9dd}
+#page-quiz .mc-new-equation .mc-input.error{border-color:#ef4444}
+.mc-new-equation .mc-focus,.mc-new-equation .mc-combine,#page-quiz .mc-new-equation .mc-combine{
+  background:#ffe69e!important;box-shadow:0 0 0 2px #facc15,0 0 10px #ffe080;animation:mc-attention 1s ease-in-out infinite alternate;
+}
+@keyframes mc-attention{from{box-shadow:0 0 0 1px #facc15,0 0 3px #ffe080}to{box-shadow:0 0 0 3px #facc15,0 0 12px #ffe080}}
+#macho-tutorial-equation{width:min(100%,355px);margin:6px auto 0}
+#macho-tutorial-svg{width:min(100%,355px);margin:0 auto;overflow:visible}
+#macho-tutorial-overlay .macho-tutorial-shell{max-width:355px;padding:11px 2px 15px}
+#page-quiz #macho-helper-grid.large-help{display:block;width:100%;max-width:300px}
+#page-quiz #macho-helper-grid.large-help svg{display:block;width:100%;height:auto}
+#clearOverlay .mc-set-status{font-size:clamp(11px,1.8dvh,16px);line-height:1.2;color:#ffdb80;font-weight:800;text-shadow:none}
+@media(prefers-reduced-motion:reduce){.mc-new-equation .mc-focus,.mc-new-equation .mc-combine{animation:none}}

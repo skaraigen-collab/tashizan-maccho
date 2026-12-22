@@ -5,7 +5,7 @@
   <!--
     たしざんマッチョ｜2026-11-17 更新
     ひきざんざむらい改修版ベース・本棚/LEVELS/STRONG等を削除
-    画像はPostimages、音源はOtoLogic。詳しいURLはJS冒頭を参照。
+    画像はリポジトリ内のassetsを使用。
     CodePen Projects：index.html / style.css / script.js
   -->
   <meta charset="utf-8">
@@ -13,8 +13,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>たしざんマッチョ</title>
   <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
-  <link rel="stylesheet" href="./style.css?v=7">
-  <script src="./script.js?v=9" defer></script>
+  <link rel="stylesheet" href="./style.css?v=8">
+  <script src="./script.js?v=10" defer></script>
 </head>
 <body>
 <header class="top-ui">
@@ -55,7 +55,7 @@
           <span class="lv-num" id="home-lv">1</span>
         </div>
         <div class="card-details">
-          <div class="card-next" id="home-next">LEVEL 1-A</div>
+          <div class="card-next" id="home-next">LEVEL 1-C</div>
           <div class="card-count" id="home-count">1かいめ</div>
           <div class="card-daily" id="home-daily">まいにち 7もん × 10</div>
         </div>
@@ -129,50 +129,47 @@
       <div class="mc-settings">
         <label for="macho-setting-stage">きょう はじめる ステージ</label>
         <select id="macho-setting-stage">
-          <option value="1-A">LEVEL 1-A</option>
-          <option value="1-B">LEVEL 1-B</option>
+          <option value="1-C">LEVEL 1-C</option>
           <option value="2-A">LEVEL 2-A</option>
-          <option value="2-B">LEVEL 2-B</option>
           <option value="2-C">LEVEL 2-C</option>
           <option value="3-A">LEVEL 3-A</option>
-          <option value="3-B">LEVEL 3-B</option>
           <option value="3-C">LEVEL 3-C</option>
           <option value="4-A">LEVEL 4-A</option>
-          <option value="4-B">LEVEL 4-B</option>
           <option value="4-C">LEVEL 4-C</option>
           <option value="5-A">LEVEL 5-A</option>
-          <option value="5-B">LEVEL 5-B</option>
           <option value="5-C">LEVEL 5-C</option>
           <option value="6-A">LEVEL 6-A</option>
-          <option value="6-B">LEVEL 6-B</option>
           <option value="6-C">LEVEL 6-C</option>
+          <option value="7-A">LEVEL 7-A</option>
+          <option value="7-C">LEVEL 7-C</option>
+          <option value="8-A">LEVEL 8-A</option>
+          <option value="8-C">LEVEL 8-C</option>
+          <option value="9-F">暗算編</option>
         </select>
         <button type="button" class="btn" id="macho-setting-save">このステージから はじめる</button>
         <p id="macho-setting-note"></p>
       </div>
       <section class="mc-guide" aria-label="あそびかたと出題ルール">
         <h3>あそびかた・すすみかた</h3>
-        <p><b>1セットは7問、1日は10セット（70問）</b>です。7問クリアしたら、CLEAR画面のSTARTで次のセットを始めます。</p>
-        <p>同じ日に中断したら、次に開いたとき続きから再開できます。<b>翌日は1セット目から</b>始まります。10セット全部終わった日だけ、翌日に次のステージへ進みます。</p>
-        <p>A・Bは70問完了で次へ。<b>レベル1-B、レベル2〜6-C</b>は、70問の<b>平均が6.0秒未満、かつミス3問以内</b>で合格です。届かなければ翌日も同じステージを練習します。</p>
-        <p>レベル6-Cまでクリアすると、最後は全レベル混合の<b>暗算編（⑥）</b>になります。</p>
-        <h3>レベルごとの出題</h3>
+        <p><b>1セット7問・1日10セット（70問）</b>。7問すべてミスなし・制限時間以内なら合格です。</p>
+        <p>各ステージで合格セットが5回たまると、当日中でも次に進みます。合格回数は翌日にも引き継ぎ、不合格で減ることはありません。時間を超えても最後まで解けます。</p>
+        <p>レベルごとのチュートリアルでは音声とタイルで解き方を説明します。Aは自分で分解して3つの四角に入力、Cは暗算で答えだけを入力します。</p>
+        <h3>レベルと1問の制限時間</h3>
         <dl class="mc-level-guide">
-          <dt>Lv.1</dt><dd>10の倍数どうし：30＋40＝70</dd>
-          <dt>Lv.2</dt><dd>片方だけ一の位が0：40＋35＝75</dd>
-          <dt>Lv.3</dt><dd>繰り上がりなし：43＋15＝58</dd>
-          <dt>Lv.4</dt><dd>一の位だけ繰り上がる：38＋49＝87</dd>
-          <dt>Lv.5</dt><dd>十の位だけ繰り上がる：73＋45＝118</dd>
-          <dt>Lv.6</dt><dd>両方で繰り上がる：78＋65＝143</dd>
+          <dt>Lv.1</dt><dd>10の倍数：30＋40 / C 2秒</dd>
+          <dt>Lv.2</dt><dd>一の位が片方0：20＋11 / A 5秒・C 3秒</dd>
+          <dt>Lv.3</dt><dd>繰り上がりなし：43＋15 / A 6.5秒・C 4秒</dd>
+          <dt>Lv.4</dt><dd>2桁＋1桁（繰り上がり）：67＋8 / A 5.5秒・C 3秒</dd>
+          <dt>Lv.5</dt><dd>一の位の繰り上がり：38＋15 / A 7秒・C 4秒</dd>
+          <dt>Lv.6</dt><dd>十の位の繰り上がり：73＋45 / A 6.5秒・C 4秒</dd>
+          <dt>Lv.7</dt><dd>両方の繰り上がり：78＋65 / A 7秒・C 4秒</dd>
+          <dt>Lv.8</dt><dd>3桁＋2桁：235＋81 / A 8.5秒・C 5秒</dd>
         </dl>
-        <h3>ヒントの量（①〜⑥）</h3>
-        <p>①タイル図＋読み上げ／②途中式と音声／③うすい途中式／④途中式を隠す／⑤縦の足し算／⑥式だけで暗算。Lv.2〜6の①〜④は、十の位の合計・一の位の合計・答えの3か所を横一列に入力します。</p>
-        <p><b>Lv.1-A：</b>①×5セット → ⑥×5セット。<br><b>Lv.1-B：</b>⑥×10セット。</p>
-        <p><b>Lv.2〜6-A：</b>①①①①①②②③④⑤<br><b>B：</b>①②③④⑤⑤⑤⑤⑤⑤<br><b>C：</b>⑤⑤⑤⑤⑤⑤⑤⑤⑤⑤</p>
+        <p>全ステージクリア後は全レベル混合の暗算編。Aで3秒入力が止まると計算する桁が光ります。</p>
         <h3>操作・補習・設定</h3>
-        <p>白い数字ボタンで答えを入力します。<b>⌫</b> は1文字戻すボタンです。途中の一桁の足し算を間違えたら、5×5のマスで同じ問題を解き直します。正解すると元の問題に戻ります。</p>
-        <p>問題文と途中式は自動で読み上げます。読み上げ中もBGMは流れ続ける設計です（iPhoneの機種やSafariの動作によっては同時再生できない場合があります）。</p>
-        <p><b>SETTINGSでステージを変更すると、今日のセット数は0に戻り、そのステージをA・B・Cから直接始められます。</b> 過去の記録は残ります。</p>
+        <p>数字ボタンで答えを入力し、⌫で1文字戻します。間違えたときはマスやタイルで解き直します。</p>
+        <p>チュートリアル中はBGMを止め、問題に進むと再開します。通常問題では補助式・途中式の読み上げはありません。</p>
+        <p>SETTINGSでステージを変更すると今日のセット数と選択ステージの合格数がリセットされます。過去の記録は残ります。</p>
       </section>
       <p class="audio-credit">BGM「<a href="https://opentracks.com/bgm/detail/5612" target="_blank" rel="noopener noreferrer">Electric Highway</a>」：チョコミント / OpenTracks（ゲーム用変換済み）。効果音・予備BGM：<a href="https://otologic.jp/" target="_blank" rel="noopener noreferrer">OtoLogic</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>）</p>
       <p class="audio-credit">音源の利用は本ゲーム内に限ります。音源データの抽出・複製・再配布・ゲーム外での利用は禁止です。利用者はこの条件および<a href="https://opentracks.com/help/articles/license/" target="_blank" rel="noopener noreferrer">配布元のライセンス</a>を守ってください。</p>
@@ -228,3 +225,4 @@
 </div>
 </body>
 </html>
+
