@@ -290,19 +290,20 @@ function cancelSpeech(recover=true,status="cancelled"){
 async function speakJa(text,rate=1.1,options={}){
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return 'unavailable';
  if(speechActive)cancelSpeech(false);
- const gen=++speechGeneration;const voice=options.defaultVoice?null:(options.startTimeout?(state.jpVoice||pickJapaneseVoice()):await prepareVoices());
+ const gen=++speechGeneration;const voice=options.tutorial?options.voice:await prepareVoices();
  if(gen!==speechGeneration||document.hidden)return 'cancelled';
  return new Promise(resolve=>{
-  let timer,startTimer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
-  const finish=(recover=true,status='cancelled')=>{if(settled)return;settled=true;clearTimeout(timer);clearTimeout(startTimer);u.onstart=null;u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve(status);};
+  let timer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
+  const finish=(recover=true,status='cancelled')=>{if(settled)return;settled=true;clearTimeout(timer);u.onstart=null;u.onend=null;u.onerror=null;if(speechActive?.utterance===u)speechActive=null;if(recover)scheduleBgmRecovery();resolve(status);};
   speechActive={utterance:u,finish};
-  u.onstart=()=>{clearTimeout(startTimer);audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
+  u.onstart=()=>{audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
   u.onend=()=>{audioTrace('TTS end');finish(true,'ended');};u.onerror=e=>{audioTrace('TTS error',e?.error||'');finish(true,'error');};
   const timedOut=()=>{if(speechActive?.utterance===u)cancelSpeech(true,'timeout');else finish(false,'cancelled');};
-  timer=setTimeout(timedOut,Math.max(4000,text.length*300));
-  // Only tutorials block animation on speech. A missing start event must not hold the lesson.
-  if(options.startTimeout)startTimer=setTimeout(()=>{audioTrace('TTS start timeout');timedOut();},options.startTimeout);
-  try{audioSessionSetup(!options.startTimeout);if(options.startTimeout&&speechSynthesis.paused)speechSynthesis.resume();audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
+  // iOS can play speech without firing onstart promptly. Wait for onend; never
+  // enqueue the same phrase again with a different voice. The watchdog is
+  // only for a stuck engine, not an alternative way to read the phrase.
+  timer=setTimeout(timedOut,options.tutorial?Math.max(15000,text.length*700):Math.max(4000,text.length*300));
+  try{audioSessionSetup(!options.tutorial);if(options.tutorial&&speechSynthesis.paused)speechSynthesis.resume();audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
  });
 }
 function warmupTTSOnce(){try{window.speechSynthesis?.resume()}catch(_){}prepareVoices().catch(()=>{});}
@@ -1267,12 +1268,12 @@ function judgeIfReady(isCorrect){
   document.body.appendChild(tutoOverlay);
 
 // 足し算のチュートリアル（描画・内容は元コード）
-  const TUTORIAL_SAMPLES={1:[20,10],2:[20,11],3:[43,15],4:[67,8],5:[38,15],6:[73,45],7:[78,65],8:[235,81]};
+  const TUTORIAL_SAMPLES={1:[30,40],2:[20,11],3:[43,15],4:[67,8],5:[38,15],6:[73,45],7:[78,65],8:[235,81]};
   const SVG_NS='http://www.w3.org/2000/svg';
   let tutorialRun=0;
   const tutorialCanvas=$('macho-tutorial-svg'),tutorialEquation=$('macho-tutorial-equation');
   const tutorialButtons=$('macho-tutorial-actions');
-  let tutorialSpeechUnavailable=false,tutorialUseDefaultVoice=false;
+  let tutorialSpeechUnavailable=false,tutorialVoice=null;
   function tsvg(tag,attr={},parent){
     const n=document.createElementNS(SVG_NS,tag);
     for(const [k,v] of Object.entries(attr))n.setAttribute(k,String(v));
@@ -1287,13 +1288,8 @@ function judgeIfReady(isCorrect){
     let status='unavailable';
     if(!tutorialSpeechUnavailable){
       try{
-        status=await speakJa(str,.89,{startTimeout:1800,defaultVoice:tutorialUseDefaultVoice});
-        if(!alive())return;
-        // Retry using the device's default Japanese voice instead of the selected voice.
-        if((status==='timeout'||status==='error')&&!tutorialUseDefaultVoice&&!document.hidden){
-          tutorialUseDefaultVoice=true;
-          status=await speakJa(str,.89,{startTimeout:1800,defaultVoice:true});
-        }
+        // One utterance per phrase, even if the engine reports a late error.
+        status=await speakJa(str,.89,{tutorial:true,voice:tutorialVoice});
       }catch(e){audioTrace('tutorial speech error',String(e));status='error';}
       if(!alive())return;
       if(status==='ended')return;
@@ -1380,8 +1376,8 @@ function judgeIfReady(isCorrect){
     if(selector)tutorialEquation.querySelectorAll(selector).forEach(el=>el.classList.add(el.classList.contains('mc-term')?'mc-combine':'mc-focus'));
   }
   async function tplay(lv,id){
-    tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup(true);
-    tutorialSpeechUnavailable=false;tutorialUseDefaultVoice=false;
+    tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup();
+    tutorialSpeechUnavailable=false;tutorialVoice=null;
     tutorialButtons.classList.remove('ready');tutorialCanvas.replaceChildren();
     const alive=()=>id===tutorialRun&&id===state.ttsToken;
     const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
@@ -1398,6 +1394,10 @@ function judgeIfReady(isCorrect){
       const y=lv===8?64:54;
       const [la,lb]=sourcePositions(xa,xb,sourceWidth(v.ta,v.oa,unit),sourceWidth(v.tb,v.ob,unit));
       const [ah,ao]=sourceTiles(tutorialCanvas,v.ta,v.oa,la,y,unit),[bh,bo]=sourceTiles(tutorialCanvas,v.tb,v.ob,lb,y,unit);
+      // STARTで開始した音声準備を待ち、今回の説明中は声を固定する。
+      // 途中から音声リストが更新されても、同じ式を別の声で再送しない。
+      try{tutorialVoice=await prepareVoices();}catch(_){tutorialVoice=null;}
+      if(!alive())return;
       // 導入の案内は不要。実際の計算から読み上げる。
       if(work){await tsay(`${a}たす${b}わ？`,id);if(!alive())return;}
       async function combine(pieces,idx,n,phrase){
@@ -1432,7 +1432,8 @@ function judgeIfReady(isCorrect){
     tutorialButtons.classList.add('ready');
   }
   function tutorialNeeded(){
-    if(!session||session.sub!=='A'||session.level<2||session.level>8||progress.tutorialSeen.includes(session.level))return false;
+    if(!session||session.level<1||session.level>8||progress.tutorialSeen.includes(session.level))return false;
+    if(session.level===1?session.sub!=='C':session.sub!=='A')return false;
     const d=progress.day,a=d?.active;
     return !!(d&&d.partial.length===0&&(!a||(!a.step&&!a.typed&&!a.miss&&!a.helper)));
   }
