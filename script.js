@@ -287,10 +287,10 @@ function cancelSpeech(recover=true,status="cancelled"){
  try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(_){}
  if(recover)scheduleBgmRecovery();
 }
-async function speakJa(text,rate=1.1,options={}){
+async function speakJa(text,rate=1.1){
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden)return 'unavailable';
  if(speechActive)cancelSpeech(false);
- const gen=++speechGeneration;const voice=options.tutorial?options.voice:await prepareVoices();
+ const gen=++speechGeneration;const voice=await prepareVoices();
  if(gen!==speechGeneration||document.hidden)return 'cancelled';
  return new Promise(resolve=>{
   let timer,settled=false;const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang='ja-JP';u.rate=rate;u.pitch=1;u.volume=1;
@@ -299,14 +299,73 @@ async function speakJa(text,rate=1.1,options={}){
   u.onstart=()=>{audioTrace('TTS start');audioSessionSetup();scheduleBgmRecovery();};
   u.onend=()=>{audioTrace('TTS end');finish(true,'ended');};u.onerror=e=>{audioTrace('TTS error',e?.error||'');finish(true,'error');};
   const timedOut=()=>{if(speechActive?.utterance===u)cancelSpeech(true,'timeout');else finish(false,'cancelled');};
-  // iOS can play speech without firing onstart promptly. Wait for onend; never
-  // enqueue the same phrase again with a different voice. The watchdog is
-  // only for a stuck engine, not an alternative way to read the phrase.
-  timer=setTimeout(timedOut,options.tutorial?Math.max(15000,text.length*700):Math.max(4000,text.length*300));
-  try{audioSessionSetup(!options.tutorial);if(options.tutorial&&speechSynthesis.paused)speechSynthesis.resume();audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
+  timer=setTimeout(timedOut,Math.max(4000,text.length*300));
+  try{audioSessionSetup(true);audioTrace('TTS speak',text);speechSynthesis.speak(u);}catch(_){finish(true,'error');}
  });
 }
-function warmupTTSOnce(){try{window.speechSynthesis?.resume()}catch(_){}prepareVoices().catch(()=>{});}
+// Tutorial only. Do not await voice enumeration before the first speak().
+// Maintain one strong utterance reference, one enqueue, one terminal result.
+function speakTutorial(text,voice){
+ const synth=window.speechSynthesis;
+ if(!synth||!window.SpeechSynthesisUtterance||document.hidden)return Promise.resolve('unavailable');
+ if(speechActive)cancelSpeech(false);
+ ++speechGeneration;
+ return new Promise(resolve=>{
+  let startTimer,endTimer,settled=false,started=false;
+  const u=new SpeechSynthesisUtterance(text);
+  if(voice)u.voice=voice;u.lang='ja-JP';u.rate=.89;u.pitch=1;u.volume=1;
+  const finish=(_recover=false,status='cancelled')=>{
+   if(settled)return;settled=true;clearTimeout(startTimer);clearTimeout(endTimer);
+   u.onstart=u.onboundary=u.onend=u.onerror=null;
+   if(speechActive?.utterance===u)speechActive=null;
+   resolve(status);
+  };
+  const fail=status=>{
+   if(settled)return;
+   audioTrace('tutorial TTS '+status,text);
+   // Detach handlers before cancelling; ignore late events from a failed utterance.
+   finish(false,status);
+   try{synth.cancel();}catch(_){}
+  };
+  const onStart=()=>{
+   if(started||settled)return;started=true;clearTimeout(startTimer);
+   audioTrace('tutorial TTS start',text);
+   endTimer=setTimeout(()=>fail('end-timeout'),Math.min(8000,Math.max(4500,text.length*450)));
+  };
+  speechActive={utterance:u,finish};
+  u.onstart=onStart;u.onboundary=onStart;
+  // A few engines omit start; end itself is sufficient to advance.
+  u.onend=()=>{audioTrace('tutorial TTS end',text);finish(false,'ended');};
+  u.onerror=e=>fail(e?.error||'error');
+  startTimer=setTimeout(()=>fail('start-timeout'),2400);
+  try{
+   if(synth.paused)synth.resume();
+   audioTrace('tutorial TTS speak',text+' activation='+String(navigator.userActivation?.isActive));
+   synth.speak(u);
+  }catch(_){fail('error');}
+ });
+}
+// A signed-in START must keep its server sync. Unlock the iOS speech gate
+// within the original gesture, with no spoken words, before the sync await.
+// The primer is never a formula and is cleared before actual narration.
+let tutorialPrimer=null;
+function primeTutorialSpeech(){
+ try{
+  const synth=window.speechSynthesis;
+  if(!synth||!window.SpeechSynthesisUtterance)return;
+  const u=new SpeechSynthesisUtterance('');u.lang='ja-JP';u.volume=0;
+  tutorialPrimer=u;
+  const done=()=>{if(tutorialPrimer===u)tutorialPrimer=null;};
+  u.onend=u.onerror=done;
+  if(synth.paused)synth.resume();
+  synth.speak(u);audioTrace('tutorial silent gesture primer');
+ }catch(_){tutorialPrimer=null;}
+}
+function clearTutorialPrimer(){
+ if(!tutorialPrimer)return;
+ tutorialPrimer.onend=tutorialPrimer.onerror=null;tutorialPrimer=null;
+ try{window.speechSynthesis.cancel();}catch(_){}
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVictoryFeedback();cancelSpeech(false);clearTimeout(bgmRetry);if(bgmAudio)bgmAudio.pause();stopBeeps();}else if(canPlayBgm()){audioSessionSetup();ensureAudio();scheduleBgmRecovery();}});
 document.addEventListener('pointerdown',()=>{if(canPlayBgm()){audioSessionSetup();resumeBgm();}},{passive:true});
 if(navigator.audioSession?.addEventListener)navigator.audioSession.addEventListener('statechange',()=>{audioTrace('session statechange');if(navigator.audioSession.state!=='interrupted'&&canPlayBgm())scheduleBgmRecovery();});
@@ -435,6 +494,7 @@ state.retryPhase = null;
     stopBgm();state.inGame=false;
     // ユーザー操作中に効果音の準備だけ行う。BGMはカウントダウン後まで再生しない。
     ensureAudio();
+    if(syncAccount&&tutorialEligible(progress.level,progress.sub,progress.day))primeTutorialSpeech();
     if(syncAccount&&!await syncNow(false)){
       stopBgm();navigate('#sync');alert('同期状況を確認してください。');return;
     }
@@ -445,8 +505,12 @@ state.retryPhase = null;
       $('macho-day-sub').textContent=progress.allCleared?'たしざんチャンピオン！':'また あしたね！';
       showDayOverlay();return;
     }
+    clearTutorialPrimer();
     navigate('#quiz');
-    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    // Guest tutorials enqueue their actual first phrase in the START click.
+    // Render synchronously so tile positions can be measured without two rAFs.
+    if(!syncAccount&&tutorialEligible(progress.level,progress.sub,progress.day))render();
+    else await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     if(epoch!==quizEpoch||originalAccount!==syncAccount||location.hash!=='#quiz'){stopBgm();return;}
 
     buildGrid();
@@ -459,6 +523,7 @@ state.retryPhase = null;
     startQuizChallenge();
 
   } finally {
+    clearTutorialPrimer();
     if(epoch===quizEpoch)state.starting=false;
     if(btnStart) btnStart.removeAttribute('disabled');
     if(btnCh) btnCh.removeAttribute('disabled');
@@ -1260,6 +1325,7 @@ function judgeIfReady(isCorrect){
       <div class="macho-tutorial-heading" id="macho-tutorial-level"></div>
       <div id="macho-tutorial-equation"></div>
       <svg id="macho-tutorial-svg" viewBox="0 0 360 100" role="img" aria-label="まとまりで計算するアニメーション"></svg>
+      <p id="macho-tutorial-audio-status" role="status" hidden style="margin:4px 8px;color:#92400e;font-size:13px;text-align:center"></p>
       <div id="macho-tutorial-actions" class="macho-tutorial-actions">
         <button type="button" id="macho-tutorial-replay">もういちどみる</button>
         <button type="button" class="next" id="macho-tutorial-next">もんだいへすすむ</button>
@@ -1273,34 +1339,21 @@ function judgeIfReady(isCorrect){
   let tutorialRun=0;
   const tutorialCanvas=$('macho-tutorial-svg'),tutorialEquation=$('macho-tutorial-equation');
   const tutorialButtons=$('macho-tutorial-actions');
-  let tutorialSpeechUnavailable=false,tutorialVoice=null;
+  let tutorialVoice=null;
+  const tutorialAudioStatus=$('macho-tutorial-audio-status');
   function tsvg(tag,attr={},parent){
     const n=document.createElementNS(SVG_NS,tag);
     for(const [k,v] of Object.entries(attr))n.setAttribute(k,String(v));
     if(parent)parent.appendChild(n);return n;
   }
   function tstop(){tutorialRun++;state.ttsToken++;tutorialButtons.classList.remove('ready');}
-  const tsleep=ms=>new Promise(r=>setTimeout(r,ms));
   async function tsay(str,id){
-    const alive=()=>id===tutorialRun&&id===state.ttsToken;
-    if(!alive())return;
-    const started=performance.now();
-    let status='unavailable';
-    if(!tutorialSpeechUnavailable){
-      try{
-        // One utterance per phrase, even if the engine reports a late error.
-        status=await speakJa(str,.89,{tutorial:true,voice:tutorialVoice});
-      }catch(e){audioTrace('tutorial speech error',String(e));status='error';}
-      if(!alive())return;
-      if(status==='ended')return;
-      if(status==='cancelled'&&document.hidden)return;
-      // 端末が音声未対応の場合だけ停止。初回の一時的な失敗で後続の音声まで失わない。
-      tutorialSpeechUnavailable=status==='unavailable';
-      audioTrace('tutorial speech unavailable',status);
-    }
-    // 音声非対応端末でも進めるように間を保つ。字幕の追加表示はしない。
-    const readingMs=Math.min(4200,Math.max(850,str.length*100));
-    await tsleep(Math.max(300,readingMs-(performance.now()-started)));
+    if(id!==tutorialRun||id!==state.ttsToken)return;
+    const status=await speakTutorial(str,tutorialVoice);
+    if(id!==tutorialRun||id!==state.ttsToken)return;
+    // Do not move tiles after a failed or unconfirmed utterance, nor retry it
+    // automatically. Replay is a fresh explicit gesture, not a second voice.
+    if(status!=='ended')throw new Error('tutorial-audio:'+status);
   }
   // Aと同じ横式を使用。下のタイルは値に応じた100・10・1の形で表示。
   const CELL=4,BLUE='#60a5fa',ORANGE='#fb923c',GOLD='#d6a346';
@@ -1377,7 +1430,10 @@ function judgeIfReady(isCorrect){
   }
   async function tplay(lv,id){
     tutorialRun=id;tutorialAudio=true;stopBgm();audioSessionSetup();
-    tutorialSpeechUnavailable=false;tutorialVoice=null;
+    tutorialAudioStatus.hidden=true;tutorialAudioStatus.textContent='';
+    tutorialVoice=null;
+    // Prefer a local Japanese voice, if already enumerated. Never wait here.
+    try{const local=(speechSynthesis.getVoices()||[]).filter(v=>v.localService&&/^ja(?:-|$)/i.test(v.lang||''));tutorialVoice=local.find(v=>/Kyoko|Haruka/i.test(v.name||''))||local[0]||pickJapaneseVoice();}catch(_){}
     tutorialButtons.classList.remove('ready');tutorialCanvas.replaceChildren();
     const alive=()=>id===tutorialRun&&id===state.ttsToken;
     const [a,b]=TUTORIAL_SAMPLES[lv],v=splitValues(a,b),work=lv!==1;
@@ -1394,9 +1450,7 @@ function judgeIfReady(isCorrect){
       const y=lv===8?64:54;
       const [la,lb]=sourcePositions(xa,xb,sourceWidth(v.ta,v.oa,unit),sourceWidth(v.tb,v.ob,unit));
       const [ah,ao]=sourceTiles(tutorialCanvas,v.ta,v.oa,la,y,unit),[bh,bo]=sourceTiles(tutorialCanvas,v.tb,v.ob,lb,y,unit);
-      // STARTで開始した音声準備を待ち、今回の説明中は声を固定する。
-      // 途中から音声リストが更新されても、同じ式を別の声で再送しない。
-      try{tutorialVoice=await prepareVoices();}catch(_){tutorialVoice=null;}
+      // The voice is fixed for the entire run; exactly one enqueue per phrase.
       if(!alive())return;
       // 導入の案内は不要。実際の計算から読み上げる。
       if(work){await tsay(`${a}たす${b}わ？`,id);if(!alive())return;}
@@ -1425,17 +1479,22 @@ function judgeIfReady(isCorrect){
       }
       if(!alive())return;demoFocus(null);
     }catch(e){
-      console.warn('Tutorial animation failed',e);
       if(!alive())return;
+      audioTrace('tutorial stopped',String(e));
+      tutorialAudioStatus.textContent='音声を再生できませんでした。「もういちどみる」で再生できます。';
+      tutorialAudioStatus.hidden=false;
     }
     if(!alive())return;
     tutorialButtons.classList.add('ready');
   }
-  function tutorialNeeded(){
-    if(!session||session.level<1||session.level>8||progress.tutorialSeen.includes(session.level))return false;
-    if(session.level===1?session.sub!=='C':session.sub!=='A')return false;
-    const d=progress.day,a=d?.active;
+  function tutorialEligible(level,sub,d){
+    if(level<1||level>8||progress.tutorialSeen.includes(level))return false;
+    if(level===1?sub!=='C':sub!=='A')return false;
+    const a=d?.active;
     return !!(d&&d.partial.length===0&&(!a||(!a.step&&!a.typed&&!a.miss&&!a.helper)));
+  }
+  function tutorialNeeded(){
+    return !!session&&tutorialEligible(session.level,session.sub,progress.day);
   }
   function closeTutorial(){
     tstop();tutorialAudio=false;cancelSpeech(false);audioSessionSetup(true);
@@ -1459,7 +1518,6 @@ function judgeIfReady(isCorrect){
 ['btn-start','btn-restart','restartBtn'].forEach(id=>{
   $(id)?.addEventListener('click',()=>{
     if(!syncCanStart())return;
-    warmupTTSOnce();
     startFlow('challenge');
   },{passive:true});
 });
@@ -1480,6 +1538,7 @@ if(!location.hash)location.hash='#home';
 render();updateHome();
 prepareArenaMusic();
 preloadVictoryAudio();
+prepareVoices().catch(()=>{});
 syncInit();
 window.machoPatchStatus=()=>({
   level:progress.level,sub:progress.sub,date:progress.day.date,
