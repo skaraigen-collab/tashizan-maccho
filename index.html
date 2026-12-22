@@ -14,7 +14,7 @@
   <title>たしざんマッチョ</title>
   <!-- このCodePenは3ファイル構成。style.css と script.js を読み込む -->
   <link rel="stylesheet" href="./style.css?v=10">
-  <script src="./script.js?v=14" defer></script>
+  <script src="./script.js?v=15" defer></script>
 </head>
 <body>
 <header class="top-ui">
@@ -144,7 +144,6 @@
           <option value="7-C">LEVEL 7 暗算</option>
           <option value="8-A">LEVEL 8 途中式</option>
           <option value="8-C">LEVEL 8 暗算</option>
-          <option value="9-F">暗算編</option>
         </select>
         <button type="button" class="btn" id="macho-setting-save">このステージから はじめる</button>
         <p id="macho-setting-note"></p>
@@ -162,13 +161,13 @@
           <dt>Lv.4</dt><dd>2桁＋1桁（繰り上がり）：67＋8 ／ 途中式 5.5秒・暗算 3秒</dd>
           <dt>Lv.5</dt><dd>一の位の繰り上がり：38＋15 ／ 途中式 7秒・暗算 4秒</dd>
           <dt>Lv.6</dt><dd>十の位の繰り上がり：73＋45 ／ 途中式 6.5秒・暗算 4秒</dd>
-          <dt>Lv.7</dt><dd>両方の繰り上がり：78＋65 ／ 途中式 7秒・暗算 4秒</dd>
-          <dt>Lv.8</dt><dd>3桁＋2桁：235＋81 ／ 途中式 8.5秒・暗算 5秒</dd>
+          <dt>Lv.7</dt><dd>両方の繰り上がり：78＋65、97＋8 ／ 途中式 7秒・暗算 4秒</dd>
+          <dt>Lv.8</dt><dd>3桁＋2桁（4桁の答えも含む）：235＋81 ／ 途中式 8.5秒・暗算 5秒</dd>
         </dl>
-        <p>全ステージクリア後は全レベル混合の暗算編。途中式で3秒入力が止まると計算する桁が光ります。</p>
+        <p>Lv.8の暗算に合格したら全15ステージクリアです。途中式で3秒入力が止まると計算する桁が光ります。</p>
         <h3>操作・補習・設定</h3>
-        <p>数字ボタンで答えを入力し、⌫で1文字戻します。間違えたときはマスやタイルで解き直します。</p>
-        <p>チュートリアル中はBGMを止め、問題に進むと再開します。通常問題と補習では読み上げを行わず、通常問題では補助式も表示しません。クリア時の応援音声と効果音はそのままです。</p>
+        <p>数字ボタンで答えを入力し、⌫で1文字戻します。間違えた欄だけもう一度入力します。一度でも間違えた問題は合格判定ではミスになります。</p>
+        <p>チュートリアル中はBGMを止め、問題に進むと再開します。通常問題では読み上げを行わず、通常問題では補助式も表示しません。クリア時の応援音声と効果音はそのままです。</p>
         <p>SETTINGSでステージを変更すると今日のセット数と選択ステージの合格数がリセットされます。過去の記録は残ります。</p>
       </section>
       <p class="audio-credit">BGM「<a href="https://opentracks.com/bgm/detail/5612" target="_blank" rel="noopener noreferrer">Electric Highway</a>」：チョコミント / OpenTracks（ゲーム用変換済み）。効果音・予備BGM：<a href="https://otologic.jp/" target="_blank" rel="noopener noreferrer">OtoLogic</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>）</p>

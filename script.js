@@ -441,8 +441,8 @@ state.retryPhase = null;
     if(epoch!==quizEpoch||originalAccount!==syncAccount||originalPage!==location.hash){stopBgm();return;}
     reconcile();
     if(progress.day.completed){
-      stopBgm();$('macho-day-title').textContent='きょうは ここまで！';
-      $('macho-day-sub').textContent='また あしたね！';
+      stopBgm();$('macho-day-title').textContent=progress.allCleared?'ぜんステージ クリア！':'きょうは ここまで！';
+      $('macho-day-sub').textContent=progress.allCleared?'たしざんチャンピオン！':'また あしたね！';
       showDayOverlay();return;
     }
     navigate('#quiz');
@@ -502,18 +502,18 @@ function render(){
   function renderSettings(){
     const sel=$('macho-setting-stage');
     if(!sel)return;
-    sel.value=progress.level<=8?`${progress.level}-${progress.sub}`:'9-F';
+    sel.value=`${progress.level}-${progress.sub}`;
     $('macho-setting-note').textContent=`いま：${stageLabel()} ／ きょう ${progress.day.sets.length}セット おわったよ ／ 合格 ${stagePasses()}/5`;
   }
   function changeStage(){
     const raw=$('macho-setting-stage')?.value||'';
-    const match=/^([1-9])-([ACF])$/.exec(raw);
+    const match=/^([1-8])-([AC])$/.exec(raw);
     if(!match)return;
     const lv=Number(match[1]),sub=match[2];
     if(!validStage(lv,sub))return;
     if(!confirm(`きょうの学習を${lv===9?'暗算編':`レベル${lv} ${modeLabel(sub)}`}から始めますか？\n今日の途中経過はリセットされます（過去の記録には保存します）。選択したステージの合格回数は0から始まります。`))return;
     transitionToken++;cancelVoice();pause();discardScheduledSave();session=null;stopBgm();
-    archiveDay(progress.day);progress.level=lv;progress.sub=sub;progress.passes[stageKey(lv,sub)]=0;progress.tutorialSeen=progress.tutorialSeen.filter(x=>x!==lv);progress.day=null;
+    archiveDay(progress.day);progress.allCleared=false;progress.level=lv;progress.sub=sub;progress.passes[stageKey(lv,sub)]=0;progress.tutorialSeen=progress.tutorialSeen.filter(x=>x!==lv);progress.day=null;
     reconcile();renderSettings();navigate('#home');
   }
   function collectRecordRows(){
@@ -626,8 +626,7 @@ function render(){
   const CURRICULUM=3;
   const stageKey=(lv,sub)=>lv+'-'+sub;
   const stageLimit=(lv,sub)=>LIMITS[lv]?.[sub]??Infinity;
-  const validStage=(lv,sub)=>lv===9?sub==='F':Number.isFinite(stageLimit(lv,sub));
-  const pools=Object.create(null);
+  const validStage=(lv,sub)=>Number.isFinite(stageLimit(lv,sub));
 /* ===== Account-isolated learning storage and revision-checked sync ===== */
 const SYNC_KEYS=[SAVE_KEY];
 const SYNC_KEY_SET=new Set(SYNC_KEYS), APP_ID='tashizan-maccho', SYNC_PREFIX=APP_ID+':cloud:', GUEST_PREFIX=APP_ID+':guest:';
@@ -734,47 +733,101 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   function save(){try{learningStorage.setItem(SAVE_KEY,JSON.stringify(progress))}catch(e){console.warn('たしざん進捗の保存に失敗',e)}}
   function stagePasses(){return Math.min(5,Number(progress.passes?.[stageKey(progress.level,progress.sub)])||0)}
   function nextStage(lv,sub){
-    if(lv===9)return [9,'F'];
     if(sub==='A')return [lv,'C'];
-    if(lv===8)return [9,'F'];
+    if(lv===8)return null;
     return [lv+1,'A'];
   }
-  function stageAdvance(){[progress.level,progress.sub]=nextStage(progress.level,progress.sub)}
+  function stageAdvance(){const next=nextStage(progress.level,progress.sub);if(next)[progress.level,progress.sub]=next;else progress.allCleared=true;}
   function hash(str){let v=2166136261;for(const c of str){v^=c.charCodeAt(0);v=Math.imul(v,16777619)}return v>>>0}
   function rng(seed){return ()=>{seed+=0x6D2B79F5;let t=seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}}
   function shuffle(a,r){for(let i=a.length-1;i>0;i--){const k=Math.floor(r()*(i+1));[a[i],a[k]]=[a[k],a[i]]}return a}
-  function pool(lv){
-    if(pools[lv])return pools[lv];
-    const result=[];
-    const minA=lv===8?100:10,maxA=lv===8?999:99,minB=lv===4?1:10,maxB=lv===4?9:99;
-    for(let a=minA;a<=maxA;a++)for(let b=minB;b<=maxB;b++){
-      const x=a%10,y=b%10,td=Math.floor(a/10)+Math.floor(b/10),od=x+y;
-      let ok=false;
-      if(lv===1)ok=x===0&&y===0&&td<=9;
-      else if(lv===2)ok=((x===0)!==(y===0))&&td<=9;
-      else if(lv===3)ok=x>0&&y>0&&od<10&&td<=9;
-      else if(lv===4)ok=od>=10&&a+b<100;
-      else if(lv===5)ok=x>0&&y>0&&od>=10&&a+b<100;
-      else if(lv===6)ok=x>0&&y>0&&od<10&&td>=10;
-      else if(lv===7)ok=x>0&&y>0&&od>=10&&a+b>=100;
-      else if(lv===8)ok=a+b<1000;
-      if(ok)result.push({a,b});
+  // Each stream is a shuffled permutation, addressed by its consumed position.
+  // Cursors live in the existing synced save; generating a day's preview consumes nothing.
+  const digitPairs=(a,b,c,d,test=()=>true)=>{
+    const pairs=[];for(let x=a;x<=b;x++)for(let y=c;y<=d;y++)if(test(x,y))pairs.push(x*10+y);return pairs;
+  };
+  const PAIR_ALL=digitPairs(1,9,1,9),PAIR_NO=digitPairs(1,9,1,9,(a,b)=>a+b<10),
+    PAIR_LOW=digitPairs(1,9,1,9,(a,b)=>a+b<=8),PAIR_CARRY=digitPairs(1,9,1,9,(a,b)=>a+b>=10),
+    PAIR_BOTH=digitPairs(1,9,1,9,(a,b)=>a+b>=9),PAIR_8_HIGH=digitPairs(0,9,1,9),PAIR_8_ONE=digitPairs(0,9,0,9);
+  const drawCache=new Map();
+  const drawKey=(lv,sub,stream)=>[progress.drawSeed||'legacy',lv,sub,stream].join('|');
+  function rawDeck(pool,key,cycle,mirror){
+    const random=rng(hash(key+'|'+cycle));
+    if(!mirror)return shuffle([...pool],random);
+    // Separate opposite orientations by many questions, while mixing diagonal pairs.
+    const off=shuffle(pool.filter(v=>Math.floor(v/10)<v%10),random).map(v=>random()<.5?v:10*(v%10)+Math.floor(v/10));
+    const diagonal=shuffle(pool.filter(v=>Math.floor(v/10)===v%10),random);
+    const left=[...off],right=off.map(v=>10*(v%10)+Math.floor(v/10));
+    for(const v of diagonal.slice(0,5))left.splice(Math.floor(random()*(left.length+1)),0,v);
+    for(const v of diagonal.slice(5))right.splice(Math.floor(random()*(right.length+1)),0,v);
+    return [...left,...right];
+  }
+  function deckAt(pool,key,pos,mirror=false){
+    const cycle=Math.floor(pos/pool.length),offset=pos%pool.length,cacheKey=key+'|'+cycle;
+    let deck=drawCache.get(cacheKey);
+    if(!deck){
+      deck=rawDeck(pool,key,cycle,mirror);
+      // Avoid repeats across a shuffle boundary, including reversed Lv1 pairs.
+      // Only the first half changes, so the previous raw deck's tail is authoritative.
+      if(cycle){
+        const canon=v=>mirror?Math.min(v,10*(v%10)+Math.floor(v/10)):v;
+        const forbidden=new Set(rawDeck(pool,key,cycle-1,mirror).slice(-6).map(canon));
+        for(let i=0;i<6;i++)if(forbidden.has(canon(deck[i]))){
+          const j=deck.findIndex((v,k)=>k>=6&&k<Math.floor(deck.length/2)&&!forbidden.has(canon(v)));
+          if(j>=0)[deck[i],deck[j]]=[deck[j],deck[i]];
+        }
+      }
+      if(drawCache.size>=128)drawCache.delete(drawCache.keys().next().value);
+      drawCache.set(cacheKey,deck);
     }
-    return pools[lv]=result;
+    return deck[offset];
+  }
+  function drawCursor(lv,sub){
+    const c=progress.draws?.[stageKey(lv,sub)]||{};
+    const count=k=>Number.isSafeInteger(c[k])&&c[k]>=0?c[k]:0;
+    return {n:count('n'),wide:count('wide'),sets:count('sets')};
+  }
+  function drawSet(lv,sub,cursor){
+    const c={...cursor},start={...c},items=[];
+    const pair=(p,k,n=c.n,mirror=false)=>deckAt(p,drawKey(lv,sub,k),n,mirror);
+    const rand=(k,n,max)=>Math.floor(rng(hash(drawKey(lv,sub,k)+'|'+n))()*max);
+    const special=rand('special',c.sets,PER_SET);
+    for(let i=0;i<PER_SET;i++){
+      let h=0,o=0,big=0,single=false;
+      if(lv===1)h=pair(PAIR_ALL,'high',c.n,true);
+      else if(lv===2){h=pair(PAIR_ALL,'high');const u=1+rand('ones-random',c.n,9);o=c.sets%2?u*10:u;}
+      else if(lv===3){h=pair(PAIR_NO,'high');o=pair(PAIR_NO,'ones');}
+      else if(lv===4){h=(1+rand('high-random',c.n,8))*10;o=pair(PAIR_CARRY,'ones');}
+      else if(lv===5){h=pair(PAIR_LOW,'high');o=pair(PAIR_CARRY,'ones');}
+      else if(lv===6){h=pair(PAIR_CARRY,'high');o=pair(PAIR_NO,'ones');}
+      else if(lv===7){single=i===special;h=single?90:pair(PAIR_BOTH,'high',c.wide++);o=pair(PAIR_CARRY,'ones');}
+      else if(lv===8){big=100*(1+rand('hundreds-random',c.n,9));h=pair(PAIR_8_HIGH,'high');o=pair(PAIR_8_ONE,'ones');}
+      else throw Error('Invalid stage');
+      items.push({a:big+Math.floor(h/10)*10+Math.floor(o/10),b:(h%10)*10+o%10});
+      c.n++;
+    }
+    c.sets++;
+    return {meta:{level:lv,sub,round:sub==='A'?4:6,items,draw:start},next:c};
   }
   function plan(lv,sub,date){
-    const random=rng(hash(`${date}|${lv}|${sub}|machoAC3`));
-    // MAXは各レベルを均等に含める。巨大なLv.8の問題プールが偏らせない。
-    const all=lv===9?Array.from({length:8},(_,i)=>shuffle([...pool(i+1)],random)):shuffle([...pool(lv)],random);
-    let picked=[];
-    if(lv===9){const order=shuffle(Array.from({length:8},(_,i)=>i),random);for(let i=0;i<70;i++){const b=all[order[i%8]];picked.push(b[Math.floor(i/8)%b.length])}}
-    else for(let i=0;i<70;i++){if(i>0&&i%all.length===0)shuffle(all,random);picked.push(all[i%all.length])}
-    return Array.from({length:PER_DAY},(_,i)=>({level:lv,sub,round:sub==='A'?4:6,items:picked.slice(i*PER_SET,(i+1)*PER_SET)}));
+    if(progress.allCleared)return [];
+    let cursor=drawCursor(lv,sub);
+    return Array.from({length:PER_DAY},()=>{const set=drawSet(lv,sub,cursor);cursor=set.next;return set.meta;});
   }
   function fillRemainingPlan(){
-    const d=progress.day, fresh=plan(progress.level,progress.sub,d.date);
-    const offset=d.sets.length+(d.partial.length||d.active?1:0);
-    for(let i=offset;i<PER_DAY;i++)d.plan[i]=fresh[i];
+    const d=progress.day,offset=d.sets.length+(d.partial.length||d.active?1:0);
+    // A retained old-version partial set does not consume any new shuffle entries.
+    let cursor=drawCursor(progress.level,progress.sub);
+    if(progress.allCleared){d.plan.length=d.sets.length;return;}
+    for(let i=offset;i<PER_DAY;i++){const set=drawSet(progress.level,progress.sub,cursor);d.plan[i]=set.meta;cursor=set.next;}
+  }
+  function consumeDraw(meta,q,index){
+    if(!meta?.draw)return;
+    const key=stageKey(meta.level,meta.sub),c=drawCursor(meta.level,meta.sub);
+    c.n++;
+    if(index===0)c.sets++;
+    if(meta.level===7&&q.b>=10)c.wide++;
+    progress.draws[key]=c;
   }
   function archiveDay(d){
     if(!d||d.archiveId||d.legacyCompleted)return;
@@ -808,23 +861,41 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
       if(d.partial.length||d.active){
         // 既に解いた問は保存。旧方式の途中入力は別に保持し、新方式でその問を再開。
         p.legacyResume={date:d.date,active:d.active,plan:oldPlan[d.sets.length],level:oldLv,sub:oldSub};
-        if(d.partial.length){d.partial=d.partial.map(x=>({...x,legacy:true}));const i=d.sets.length;d.plan[i]={...fresh[i],items:oldLv!==7&&oldPlan[i]?.items?.length===7?oldPlan[i].items:fresh[i].items,legacyPartial:true};}
+        if(d.partial.length){d.partial=d.partial.map(x=>({...x,legacy:true}));const i=d.sets.length;d.plan[i]={...fresh[i],draw:null,items:oldLv!==7&&oldPlan[i]?.items?.length===7?oldPlan[i].items:fresh[i].items,legacyPartial:true};}
         d.active=null;
       }
       if(d.completed){d.legacyCompleted=true;d.promote=false;}
     }
     return true;
   }
+  function migrateDraw(){
+    const p=progress,d=p.day;
+    if(p.drawVersion===1)return false;
+    p.drawVersion=1;p.drawSeed=String(Date.now())+'-'+Math.random().toString(36).slice(2);p.draws={};
+    if(p.level===9){
+      // The retired mixed stage was reached only after Lv8; retain its records.
+      if(d?.active)p.retiredFinalResume={date:d.date,active:d.active,plan:d.plan?.[d.sets.length]};
+      if(d){archiveDay(d);d.active=null;d.completed=true;}
+      p.level=8;p.sub='C';p.passes['8-C']=5;p.allCleared=true;
+    }
+    if(d&&!d.completed&&!p.allCleared){
+      // Preserve the exact question and completed fields of an already-started set.
+      const i=d.sets.length;
+      if((d.partial.length||d.active)&&d.plan[i])d.plan[i].draw=null;
+      fillRemainingPlan();
+    }
+    return true;
+  }
   function reconcile(){
-    const changed=migrateProgress(),today=dayKey();
+    const changed=migrateProgress(),drawChanged=migrateDraw(),today=dayKey();
     if(!progress.day||progress.day.date!==today){
       archiveDay(progress.day);
-      progress.day={date:today,plan:plan(progress.level,progress.sub,today),sets:[],partial:[],active:null,completed:false,avgMs:0,misses:0};
+      progress.day={date:today,plan:plan(progress.level,progress.sub,today),sets:[],partial:[],active:null,completed:!!progress.allCleared,avgMs:0,misses:0};
       if(!syncAccount||syncAccount.ready)save();
-    }else if(changed&&(!syncAccount||syncAccount.ready))save();
+    }else if((changed||drawChanged)&&(!syncAccount||syncAccount.ready))save();
   }
   function modeLabel(sub){return ({A:'途中式',B:'入力方式',C:'暗算',F:'暗算編'})[sub]||'—'}
-  function stageLabel(){return progress.level===9?'暗算編':`LEVEL ${progress.level} ${modeLabel(progress.sub)}`}
+  function stageLabel(){return progress.allCleared?'全ステージクリア！':`LEVEL ${progress.level} ${modeLabel(progress.sub)}`}
   function roundNow(){return session.plan[session.setIdx].round}
   function question(){return session.plan[session.setIdx].items[session.qIdx]}
   function splitValues(a,b){const ta=Math.floor(a/10)*10,tb=Math.floor(b/10)*10;return {a,b,ta,tb,ts:ta+tb,oa:a%10,ob:b%10,os:a%10+b%10,sum:a+b}}
@@ -933,13 +1004,6 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     $('macho-helper')?.classList.add('hidden');
     $('macho-calc').classList.remove('hidden');fitEquation($('macho-calc'));scheduleHint();
   }
-  function helperView(){
-    clearHint();
-    $('question').classList.add('hidden');
-    document.querySelector('#page-quiz .grid25-wrap')?.classList.add('hidden');
-    $('macho-calc').classList.add('hidden');
-    $('macho-helper').classList.remove('hidden');
-  }
   // 入力1打ごとのlocalStorage同期書き込みをやめ、最後の入力を短時間でまとめる。
 
 // 足し算マッチョから移植: 中断復元・途中保存
@@ -966,6 +1030,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
       qIdx:progress.day.partial.length,step:0,typed:'',miss:false,helper:false,helperText:'',helperTasks:[],helperIndex:0,restoring:false};
     if(progress.day.active){
       Object.assign(session,progress.day.active);session.restoring=true;
+      if(session.helper){session.helper=false;session.helperText='';session.helperTasks=[];session.helperIndex=0;session.typed='';session.miss=true;}
       // 旧版で末尾0の直前に中断した回答も、新版ではそのまま完成扱いにする。
       if(!session.helper&&session.sub==='A'&&session.step===0&&session.typed){
         const value=String(vals().ts),prefix=value.slice(0,-1);
@@ -1050,9 +1115,7 @@ function nextQuestion(){
   }
   setMeta();display();normalView();
   setClock(session.elapsedMs||0);
-  const hadHelp=restoring&&session.helper;
   session.restoring=false;
-  if(hadHelp){openHelp(true);return;}
   state.qStart=performance.now();
   // 通常問題は表示と同時に解答開始。読み上げは行わない。
 }
@@ -1065,7 +1128,6 @@ function nextQuestion(){
   }
   function input(key){
     if(!session||locked||state.countingDown||location.hash!=='#quiz')return;
-    if(session.helper){helpKey(key);return}
     clearScheduledStepVoice();clearHint();
     resume();
     const full=String(answers()[session.step]);
@@ -1076,7 +1138,7 @@ function nextQuestion(){
     const next=session.typed+key;
     if(!target.startsWith(next)){
       markWrong();session.typed='';paint();
-      const tasks=helperPlan();if(tasks.length)openHelp(false,tasks);else{scheduleHint();saveActive();}
+      scheduleHint();saveActive();
       return;
     }
     if(next===target){
@@ -1095,6 +1157,7 @@ function judgeIfReady(isCorrect){
   const q=state.current;
   const record={a:q.a,b:q.b,level:session.level,sub:session.sub,round:roundNow(),ms:Math.round(timeNow()),miss:session.miss};
   discardScheduledSave();
+  consumeDraw(session.plan[session.setIdx],q,session.qIdx);
   progress.day.partial.push(record);
   progress.day.active=null;
   save();
@@ -1131,11 +1194,11 @@ function judgeIfReady(isCorrect){
     }
     meta.passCount=passCount;meta.promoted=promoted;
     save();
-    if(d.sets.length>=PER_DAY){finishDay();return}
+    if(progress.allCleared||d.sets.length>=PER_DAY){finishDay();return}
     const avg=items.reduce((s,x)=>s+x.ms,0)/items.length/1000;
     navigate('#finish');render();showPerformance(avg);
     const el=$('clearRound');
-    if(el)el.innerHTML=`<div>${d.sets.length}かいめ</div><div class="mc-set-status">${session.level===9?'暗算編':promoted?'進級！':meta.passed?`合格 ${passCount}/5`:`合格 ${passCount}/5（未達成）`}</div>`;
+    if(el)el.innerHTML=`<div>${d.sets.length}かいめ</div><div class="mc-set-status">${promoted?'進級！':meta.passed?`合格 ${passCount}/5`:`合格 ${passCount}/5（未達成）`}</div>`;
   }
   function finishDay(){
     const day=progress.day,arr=day.sets.flat(),avg=arr.reduce((a,b)=>a+b.ms,0)/arr.length;
@@ -1143,73 +1206,11 @@ function judgeIfReady(isCorrect){
     day.completed=true;day.avgMs=Math.round(avg);day.misses=misses;archiveDay(day);save();
     stopBgm();navigate('#finish');render();
     $('clearOverlay').style.display='none';
-    $('macho-day-title').textContent='きょうの れんしゅう おわり！';
-    $('macho-day-sub').textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。つぎは ${stageLabel()}`;
+    $('macho-day-title').textContent=progress.allCleared?'ぜんステージ クリア！':'きょうの れんしゅう おわり！';
+    $('macho-day-sub').textContent=`1もん平均 ${(avg/1000).toFixed(2)}秒 / ミス${misses}問。${progress.allCleared?'たしざんチャンピオン！':'つぎは '+stageLabel()}`;
     showDayOverlay();
-    playVictoryFeedback('day',['ななじゅうもんクリア！ たいちゃん、ナイストレーニング！','きょうのトレーニング、コンプリート！ ナイスマッチョ！','たいちゃん、てんさい！ きょうもパワーアップしたぞ！']);
+    playVictoryFeedback('day',[progress.allCleared?'ぜんステージクリア！ たしざんチャンピオン！':'ななじゅうもんクリア！ たいちゃん、ナイストレーニング！','きょうのトレーニング、コンプリート！ ナイスマッチョ！','たいちゃん、てんさい！ きょうもパワーアップしたぞ！']);
   }
-  // 入力箇所に応じて十の位または一の位を25マスで確認する。
-
-// 足し算マッチョから移植: 誤答時の5x5マス補習
-  function helperPlan(){
-    const v=vals(),r=roundNow(),i=session.step;
-    const tens={a:Math.floor(v.a/10),b:Math.floor(v.b/10),place:'tens'};
-    const ones={a:v.oa,b:v.ob,place:'ones'};
-    if(session.level===1)return [tens];
-    if(r===6)return [tens,ones].filter(t=>t.a+t.b>0);
-    if(r>=1&&r<=5){if(i===0)return [tens];if(i===1)return [ones];return [{a:v.ts,b:v.os,place:'total'}]}
-    return [];
-  }
-  function dots(a,b){
-    const order=[];for(let r=4;r>=0;r--)for(let c=0;c<5;c++)order.push(r*5+c);
-    const cells=Array(25).fill('');
-    for(let i=0;i<Math.min(a,25);i++)cells[order[i]]='dotR';
-    for(let i=a;i<Math.min(a+b,25);i++)cells[order[i]]='dotB';
-    return cells.map(k=>`<div class="cell">${k?`<div class="${k} dotAnim"></div>`:''}</div>`).join('');
-  }
-  function showHelpTask(){
-    const task=session.helperTasks[session.helperIndex];if(!task)return;
-    const left=task.place==='tens'?`${task.a*10}＋${task.b*10}`:`${task.a}＋${task.b}`;
-    document.querySelector('#macho-helper .macho-helper-note').textContent=task.place==='total'?'2つの こたえを たそう！':`${left} → ${task.a}＋${task.b} でかんがえよう`;
-    $('macho-helper-formula').textContent=`${task.a} ＋ ${task.b} ＝`;
-    $('macho-helper-value').textContent=session.helperText||'□';
-    const grid=$('macho-helper-grid');
-    grid.classList.toggle('large-help',task.a+task.b>25);
-    if(task.a+task.b>25){
-      const unit=3,cy=Math.max(47,Math.max(tileMetrics(task.a,unit).height,tileMetrics(task.b,unit).height)-unit*5+5);
-      grid.innerHTML=`<svg viewBox="0 0 240 ${cy+unit*5+6}" role="img" aria-label="まとまりで計算"></svg>`;
-      const svg=grid.querySelector('svg');tileGroup(svg,task.a,55,cy,unit,240);tileGroup(svg,task.b,185,cy,unit,240);
-      tsvg('text',{x:120,y:cy+3,'font-size':22,'text-anchor':'middle',fill:'#1d2939'},svg).textContent='＋';
-    }else grid.innerHTML=dots(task.a,task.b);
-    helperView();saveActive();
-  }
-  function openHelp(restoring=false,tasks=[]){
-    pause();cancelVoice();session.helper=true;
-    if(!restoring){session.helperText='';session.typed='';session.helperTasks=tasks;session.helperIndex=0}
-    else if(!session.helperTasks?.length||(roundNow()!==6&&session.step===2&&session.helperTasks[0]?.place!=='total')){session.helperTasks=helperPlan();session.helperIndex=0;session.helperText='';}
-    showHelpTask();
-  }
-  function helpKey(key){
-    const task=session.helperTasks?.[session.helperIndex];if(!task)return;
-    const target=String(task.a+task.b);
-    if(key==='⌫'){session.helperText=session.helperText.slice(0,-1);$('macho-helper-value').textContent=session.helperText||'□';saveActive();return}
-    if(!/^\d$/.test(key))return;
-    const next=session.helperText+key;
-    if(!target.startsWith(next)){
-      session.helperText='';$('macho-helper-value').textContent='×';soundWrong();
-      setTimeout(()=>{if(session?.helper)$('macho-helper-value').textContent='□'},250);saveActive();return;
-    }
-    session.helperText=next;$('macho-helper-value').textContent=next;saveActive();
-    if(next!==target)return;
-    if(session.helperIndex+1<session.helperTasks.length){session.helperIndex++;session.helperText='';showHelpTask();return}
-    const r=roundNow();
-    const sameAnswer=session.level!==1&&r!==6&&[0,1,2].includes(session.step);
-    session.helper=false;session.helperTasks=[];session.helperIndex=0;session.helperText='';session.typed='';
-    if(sameAnswer)session.step++;
-    display();normalView();
-    if(session.step<answers().length){resume();saveActive();scheduleHint();scheduleStepVoice();}else judgeIfReady(true);
-  }
-
 // 足し算ホーム・ステージ表示
   function goHome(){
     quizEpoch++;
@@ -1224,10 +1225,10 @@ function judgeIfReady(isCorrect){
     if(!$('home-lv'))return;
     const hero=document.querySelector('.hero-img');
     if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
-    $('home-lv').textContent=progress.level===9?'MAX':String(progress.level);
-    $('home-lv').classList.toggle('is-max',progress.level===9);
-    $('home-next').textContent=modeLabel(progress.sub);
-    const daily=$('home-daily');if(daily){daily.hidden=false;daily.textContent=progress.level===9?'まいにち 7もん × 10':`合格 ${stagePasses()}/5`;}
+    $('home-lv').textContent=progress.allCleared?'MAX':String(progress.level);
+    $('home-lv').classList.toggle('is-max',!!progress.allCleared);
+    $('home-next').textContent=progress.allCleared?'全ステージクリア！':modeLabel(progress.sub);
+    const daily=$('home-daily');if(daily){daily.hidden=false;daily.textContent=progress.allCleared?'15ステージ制覇！':`合格 ${stagePasses()}/5`;}
     const count=progress.day.sets.length;
     $('home-count').textContent=progress.day.completed?'きょうは クリア！':`${Math.min(count+1,10)}かいめ`;
     $('home-count').classList.toggle('is-complete',progress.day.completed);
@@ -1238,7 +1239,6 @@ function judgeIfReady(isCorrect){
   const quizTop=document.querySelector('#page-quiz .quiz-top');
   const calc=document.createElement('div');calc.id='macho-calc';calc.className='macho-calculation hidden';quizTop.appendChild(calc);
   const helper=document.createElement('div');helper.id='macho-helper';helper.className='hidden';
-  helper.innerHTML='<div class="macho-helper-note">マスを みて もういちど！</div><div class="macho-helper-equation"><span id="macho-helper-formula"></span> <span id="macho-helper-value">□</span></div><div id="macho-helper-grid"></div>';
   quizTop.appendChild(helper);
   const dayOverlay=document.createElement('div');dayOverlay.id='macho-day-overlay';
   dayOverlay.innerHTML='<div class="mc-day-card" role="group" aria-label="きょうのクリア"><div class="mc-day-heading">DAY CLEAR!</div><img class="mc-day-hero" src="./assets/hero-lv1.webp" alt="クリアしたマッチョ"><div class="mc-day-metrics"><div class="mc-day-main" id="macho-day-title"></div><div class="mc-day-sub" id="macho-day-sub"></div></div><button class="mc-day-home" id="macho-day-home">ホームへ</button></div>';
@@ -1485,6 +1485,6 @@ window.machoPatchStatus=()=>({
   level:progress.level,sub:progress.sub,date:progress.day.date,
   setsDone:progress.day.sets.length,
   questionsInCurrentSet:progress.day.partial.length,
-  completed:progress.day.completed, passes:stagePasses(), curriculum:CURRICULUM
+  completed:progress.day.completed, allCleared:!!progress.allCleared, passes:stagePasses(), curriculum:CURRICULUM
 });
 
