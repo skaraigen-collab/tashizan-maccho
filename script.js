@@ -407,11 +407,13 @@ async function startFlow(){
     }
     if(epoch!==quizEpoch||originalAccount!==syncAccount||originalPage!==location.hash){stopBgm();return;}
     reconcile();
-    if(progress.day.completed){
+    if(progress.allCleared){
       stopBgm();$('macho-day-title').textContent=progress.allCleared?'ぜんステージ クリア！':'きょうは ここまで！';
       $('macho-day-sub').textContent=progress.allCleared?'たしざんチャンピオン！':'また あしたね！';
       showDayOverlay();return;
     }
+    if(progress.day.completed){progress.day.completed=false;}
+    if(!progress.day.plan[progress.day.sets.length])fillRemainingPlan();
     clearTutorialPrimer(primer);
     navigate('#quiz');
     // Guest tutorials enqueue their actual first phrase in the START click.
@@ -763,7 +765,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     // A retained old-version partial set does not consume any new shuffle entries.
     let cursor=drawCursor(progress.level,progress.sub);
     if(progress.allCleared){d.plan.length=d.sets.length;return;}
-    for(let i=offset;i<PER_DAY;i++){const set=drawSet(progress.level,progress.sub,cursor);d.plan[i]=set.meta;cursor=set.next;}
+    for(let i=offset;i<Math.max(PER_DAY,offset+1);i++){const set=drawSet(progress.level,progress.sub,cursor);d.plan[i]=set.meta;cursor=set.next;}
   }
   function consumeDraw(meta,q,index){
     if(!meta?.draw)return;
@@ -774,12 +776,12 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     progress.draws[key]=c;
   }
   function archiveDay(d){
-    if(!d||d.archiveId||d.legacyCompleted)return;
+    if(!d||d.legacyCompleted)return;
     const all=[...d.sets,...(d.partial?.length?[d.partial]:[])];
     if(!all.length)return;
-    d.archiveId=d.date+'-'+Date.now();
+    d.archiveId=d.archiveId||d.date+'-'+Date.now();
     all.forEach((items,i)=>{
-      if(!items.length)return;
+      if(!items.length||progress.history.some(h=>h.archiveId===d.archiveId&&h.set===i+1))return;
       const m=d.plan?.[i]||{};
       progress.history.unshift({archiveId:d.archiveId,curriculum:CURRICULUM,legacy:!!m.legacy,date:d.date,level:m.level??progress.level,sub:m.sub??progress.sub,set:i+1,count:items.length,avgMs:Math.round(items.reduce((a,x)=>a+x.ms,0)/items.length),misses:items.filter(x=>x.miss).length,passed:m.passed===true,wrongItems:items.filter(x=>x.miss).map(({a,b})=>({a,b,miss:true}))});
     });
@@ -1104,7 +1106,8 @@ function judgeIfReady(){
     }
     meta.passCount=passCount;meta.promoted=promoted;
     save();
-    if(progress.allCleared||d.sets.length>=PER_DAY){finishDay();return}
+    if(progress.allCleared||d.sets.length===PER_DAY){finishDay();return}
+    if(d.sets.length>PER_DAY){archiveDay(d);save();}
     const avg=items.reduce((s,x)=>s+x.ms,0)/items.length/1000;
     navigate('#finish');render();showPerformance(avg);
     const el=$('clearRound');
@@ -1140,7 +1143,7 @@ function judgeIfReady(){
     $('home-next').textContent=progress.allCleared?'全ステージクリア！':modeLabel(progress.sub);
     const daily=$('home-daily');if(daily){daily.hidden=false;daily.textContent=progress.allCleared?'15ステージ制覇！':`合格 ${stagePasses()}/5`;}
     const count=progress.day.sets.length;
-    $('home-count').textContent=progress.day.completed?'きょうは クリア！':`${Math.min(count+1,10)}かいめ`;
+    $('home-count').textContent=progress.day.completed?'きょうは クリア！':`${count+1}かいめ`;
     $('home-count').classList.toggle('is-complete',progress.day.completed);
   }
 
