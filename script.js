@@ -364,7 +364,13 @@ function buildMiniPad(){
     const b=document.createElement('button');
     b.className='btn mini';
     b.textContent=k;
-    b.onclick=()=>input(k);
+    b.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse' && e.button!==0)return;
+      e.preventDefault();
+      input(k);
+    });
+    // Keep keyboard/assistive-technology activation; native pointer clicks were already handled.
+    b.addEventListener('click',e=>{if(e.detail===0&&!e.pointerType)input(k);});
     host.appendChild(b);
   });
 }
@@ -566,7 +572,7 @@ function render(){
 // 保存・問題プール・7問×10の学習計画
   const SAVE_KEY='tashizan_macho_zamurai_daily_v2';
   const PER_SET=7,PER_DAY=10;
-  const LIMITS={1:{C:2},2:{A:5,C:3},3:{A:6.5,C:4},4:{A:5.5,C:3},5:{A:7,C:4},6:{A:6.5,C:4},7:{A:7,C:4},8:{A:8.5,C:5}};
+  const LIMITS={"1":{"C":2.5},"2":{"A":5.5,"C":3.5},"3":{"A":7,"C":4.5},"4":{"A":6,"C":3.5},"5":{"A":7.5,"C":4.5},"6":{"A":7,"C":4.5},"7":{"A":7.5,"C":4.5},"8":{"A":9,"C":5.5}};
   const CURRICULUM=3;
   const stageKey=(lv,sub)=>lv+'-'+sub;
   const stageLimit=(lv,sub)=>LIMITS[lv]?.[sub]??Infinity;
@@ -901,7 +907,7 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
     }
     if(step>1)return;
     const place=lv1||step===0?'high':'ones';
-    const delay=lv1?stageLimit(1,'C')*1000:3000;
+    const delay=lv1?2000:3000;
     hintTimer=setTimeout(()=>{
       hintTimer=null;
       if(session!==currentSession||session.helper||locked||document.hidden||session.step!==step||location.hash!=='#quiz')return;

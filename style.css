@@ -670,3 +670,12 @@ body.is-home #btn-start[aria-busy="true"] .start-text{font-size:clamp(25px,4.8dv
 
 #clearOverlay .mc-set-status{font-size:clamp(11px,1.8dvh,16px);line-height:1.2;color:#ffdb80;font-weight:800;text-shadow:none}
 @media(prefers-reduced-motion:reduce){.mc-new-equation .mc-focus,.mc-new-equation .mc-combine{animation:none}}
+
+/* Match the boss keypad dimensions without changing the calculation card or arena theme. */
+#page-quiz .quiz-bottom{margin-inline:-11.5px}
+#page-quiz .mini-pad .mini{
+  padding:10px 0;font-size:18px;border-width:2px;min-height:45px;
+}
+@media(max-width:420px){
+  #page-quiz .quiz-bottom{margin-inline:-7.5px}
+}
