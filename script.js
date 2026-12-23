@@ -572,7 +572,7 @@ function render(){
 // 保存・問題プール・7問×10の学習計画
   const SAVE_KEY='tashizan_macho_zamurai_daily_v2';
   const PER_SET=7,PER_DAY=10;
-  const LIMITS={"1":{"C":2.5},"2":{"A":5.5,"C":3.5},"3":{"A":7,"C":4.5},"4":{"A":6,"C":3.5},"5":{"A":7.5,"C":4.5},"6":{"A":7,"C":4.5},"7":{"A":7.5,"C":4.5},"8":{"A":9,"C":5.5}};
+  const LIMITS={"1":{"C":2},"2":{"A":5.5,"C":3.5},"3":{"A":7,"C":4.5},"4":{"A":6,"C":3.5},"5":{"A":7.5,"C":4.5},"6":{"A":7,"C":4.5},"7":{"A":7.5,"C":4.5},"8":{"A":9,"C":5.5}};
   const CURRICULUM=3;
   const stageKey=(lv,sub)=>lv+'-'+sub;
   const stageLimit=(lv,sub)=>LIMITS[lv]?.[sub]??Infinity;
