@@ -4,14 +4,7 @@
 'use strict';
 const $ = id=>document.getElementById(id);
 // キャラクター画像
-  const HERO_IMAGES = {
-    1: './assets/hero-lv1.webp',
-    2: './assets/hero-lv2.webp',
-    3: './assets/hero-lv3.webp',
-    4: './assets/hero-lv4.webp',
-    5: './assets/hero-lv5.webp',
-    6: './assets/hero-lv6.webp',
-  };
+  const HERO_IMAGES = Object.fromEntries(Array.from({length:8},(_,i)=>[i+1,`./assets/hero-growth-lv${i+1}.webp`]));
 
 /* ===== 画面・出題状態 ===== */
 const state={
@@ -525,12 +518,17 @@ function render(){
     list.innerHTML=wrongs.length?wrongs.map(x=>`<li>${x.date}　${x.a}＋${x.b}＝${x.a+x.b}</li>`).join(''):
       '<li>まだありません</li>';
   }
+  // Stars reward average speed independently of the existing per-question pass rule.
+  function performanceStars(avg,limit){
+    const shown=Number(avg.toFixed(2));
+    return shown<=limit?3:shown<=limit+1?2:shown<=limit+2?1:0;
+  }
   function showPerformance(avg){
     const clearHero=document.querySelector('.clear-hero');
-    if(clearHero)clearHero.src=HERO_IMAGES[Math.min(session?.level??progress.level,6)];
+    if(clearHero)clearHero.src=HERO_IMAGES[Math.min(session?.level??progress.level,8)];
     $('avg-time').textContent=avg.toFixed(2);
     const meta=progress.day.plan[progress.day.sets.length-1],limit=stageLimit(meta.level,meta.sub);
-    let s=meta.passed?(avg<=limit*.8?3:2):1;
+    const s=performanceStars(avg,limit);
     $('star-line').textContent='★'.repeat(s)+'☆'.repeat(3-s);
     $('clearTime').textContent=`${avg.toFixed(2)}秒`;
     document.querySelectorAll('.clear-star').forEach((el,i)=>{const filled=i===1?s>=2:i===0?s>=1:s>=3;el.classList.toggle('filled',filled);el.classList.toggle('empty',!filled)});
@@ -1137,7 +1135,7 @@ function judgeIfReady(){
     reconcile();
     if(!$('home-lv'))return;
     const hero=document.querySelector('.hero-img');
-    if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
+    if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,8)];
     $('home-lv').textContent=progress.allCleared?'MAX':String(progress.level);
     $('home-lv').classList.toggle('is-max',!!progress.allCleared);
     $('home-next').textContent=progress.allCleared?'全ステージクリア！':modeLabel(progress.sub);
@@ -1149,10 +1147,10 @@ function judgeIfReady(){
 
 // クリア画面とチュートリアルDOM
   const dayOverlay=document.createElement('div');dayOverlay.id='macho-day-overlay';
-  dayOverlay.innerHTML='<div class="mc-day-card" role="group" aria-label="きょうのクリア"><div class="mc-day-heading">DAY CLEAR!</div><img class="mc-day-hero" src="./assets/hero-lv1.webp" alt="クリアしたマッチョ"><div class="mc-day-metrics"><div class="mc-day-main" id="macho-day-title"></div><div class="mc-day-sub" id="macho-day-sub"></div></div><button class="mc-day-home" id="macho-day-home">ホームへ</button></div>';
+  dayOverlay.innerHTML='<div class="mc-day-card" role="group" aria-label="きょうのクリア"><div class="mc-day-heading">DAY CLEAR!</div><img class="mc-day-hero" src="./assets/hero-growth-lv1.webp" alt="クリアしたマッチョ"><div class="mc-day-metrics"><div class="mc-day-main" id="macho-day-title"></div><div class="mc-day-sub" id="macho-day-sub"></div></div><button class="mc-day-home" id="macho-day-home">ホームへ</button></div>';
   function showDayOverlay(){
     const hero=dayOverlay.querySelector('.mc-day-hero');
-    if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,6)];
+    if(hero)hero.src=HERO_IMAGES[Math.min(progress.level,8)];
     dayOverlay.classList.add('open');
   }
   document.body.appendChild(dayOverlay);
