@@ -851,7 +851,12 @@ document.addEventListener('click',syncBlockMutation,true);document.addEventListe
   function splitValues(a,b){const ta=Math.floor(a/10)*10,tb=Math.floor(b/10)*10;return {a,b,ta,tb,ts:ta+tb,oa:a%10,ob:b%10,os:a%10+b%10,sum:a+b}}
   function vals(){const q=question();return splitValues(q.a,q.b)}
   function answers(){const v=vals();return roundNow()===6?[v.sum]:[v.ts,v.os,v.sum]}
-  function setPassed(items,lv,sub){return items.length===PER_SET&&!items.some(x=>x.legacy||x.miss||!Number.isFinite(x.ms)||x.ms>stageLimit(lv,sub)*1000)}
+  function setPassed(items,lv,sub){
+    const limit=stageLimit(lv,sub);
+    return items.length===PER_SET&&Number.isFinite(limit)&&
+      !items.some(x=>x.legacy||x.miss||!Number.isFinite(x.ms)||x.ms<0)&&
+      items.reduce((total,x)=>total+x.ms,0)<=limit*1000*PER_SET;
+  }
   function timeNow(){return elapsed+(ticking?performance.now()-clockAt:0)}
   function pause(){if(ticking){elapsed+=performance.now()-clockAt;ticking=false}}
   function resume(){if(!ticking){clockAt=performance.now();ticking=true}}
